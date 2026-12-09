@@ -1,0 +1,14 @@
+{
+  "movement": 0.07,
+  "zoom": 1.09,
+  "smoothing": 0.1,
+  "autoSway": true,
+  "vertical": 0.2,
+  "sheen": 0.5,
+  "glow": 0.4,
+  "fog": 0.4,
+  "rain": 0,
+  "surf": 0,
+  "sparkle": 0.4,
+  "unlockZoom": 0.1
+}

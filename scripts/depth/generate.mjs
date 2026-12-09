@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+/**
+ * Batch depth-map generator for 3D depth wallpapers.
+ *
+ * Reads every image in /images and writes one pack per image to
+ * /public/packs/<name>/:
+ *
+ *   image.webp   the wallpaper (same resolution as the source image)
+ *   depth.png    8-bit grayscale depth map, same resolution (white = near, black = far)
+ *   config.json  default shader settings (created once, never overwritten)
+ *   thumb.webp   small thumbnail for the preview's wallpaper switcher (preview only)
+ *
+ * It also writes /public/packs/index.json, the list of packs the preview shows.
+ *
+ * Model: Depth Anything V2 Small (onnx-community/depth-anything-v2-small),
+ * run locally with transformers.js. The first run downloads it (~100 MB) to .cache/models.
+ *
+ * Usage:
+ *   npm run depth                     all images
+ *   npm run depth -- --only street    only images whose name contains "street"
+ *   npm run depth -- --dilate 5       grow near objects' edges by 5 px (default 3, 0 = off)
+ *   npm run depth -- --blur 2         depth smoothing after that (Gaussian sigma in px, default 1, 0 = off)
+ *   npm run depth -- --reset-config   also overwrite existing config.json with the defaults
+ */
+
+import { readdir, mkdir, writeFile, access } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { pipeline, env, RawImage } from "@huggingface/transformers";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const IMAGES_DIR = path.join(ROOT, "images");
+const PACKS_DIR = path.join(ROOT, "public", "packs");
+const MODEL_ID = "onnx-community/depth-anything-v2-small";
+const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+
+/** Defaults written to a new config.json. Same keys as WallpaperConfig in lib/motion.ts. */
+const DEFAULT_CONFIG = {
+  movement: 0.07,
+  zoom: 1.09,
+  smoothing: 0.1,
+  autoSway: true,
+  vertical: 0.2,
+  sheen: 0.5,
+  glow: 0.4,
+  fog: 0.4,
+  rain: 0,
+  surf: 0,
+  sparkle: 0,
+  unlockZoom: 0.1,
+};
+
+// ---- CLI args ---------------------------------------------------------------
+const args = process.argv.slice(2);
+const argValue = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const DILATE = Number(argValue("--dilate") ?? 3);
+const BLUR = Number(argValue("--blur") ?? 1);
+const ONLY = argValue("--only");
+const RESET_CONFIG = args.includes("--reset-config");
+
+if (!Number.isFinite(BLUR) || BLUR < 0 || !Number.isInteger(DILATE) || DILATE < 0) {
+  console.error("--blur must be a number >= 0 and --dilate a whole number >= 0");
+  process.exit(1);
+}
+
+// ---- helpers ----------------------------------------------------------------
+
+/**
+ * Grows bright (near) regions by `radius` px: each pixel takes the max of its square
+ * neighbourhood. Moves each near/far edge a few px out into the background, so a
+ * background strip right next to an object moves with the object when tilted.
+ * Without this, those pixels tear away and the object's edge shows twice.
+ */
+function dilate(src, width, height, radius) {
+  if (radius <= 0) return src;
+  const tmp = new Uint8Array(src.length);
+  const out = new Uint8Array(src.length);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      let m = 0;
+      for (let i = Math.max(0, x - radius); i <= Math.min(width - 1, x + radius); i++) m = Math.max(m, src[row + i]);
+      tmp[row + x] = m;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let m = 0;
+      for (let j = Math.max(0, y - radius); j <= Math.min(height - 1, y + radius); j++) m = Math.max(m, tmp[j * width + x]);
+      out[y * width + x] = m;
+    }
+  }
+  return out;
+}
+
+const exists = (p) => access(p).then(() => true, () => false);
+
+/** "cybercity-hovercar" -> "Cybercity Hovercar" */
+const toTitle = (id) => id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** "Neon City (v2).png" -> "neon-city-v2" */
+const toId = (file) =>
+  path
+    .parse(file)
+    .name.toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+// ---- main -------------------------------------------------------------------
+async function main() {
+  if (!(await exists(IMAGES_DIR))) {
+    console.error(`No images folder found at ${IMAGES_DIR}`);
+    process.exit(1);
+  }
+
+  const files = (await readdir(IMAGES_DIR))
+    .filter((f) => IMAGE_EXT.has(path.extname(f).toLowerCase()))
+    .sort();
+  const selected = ONLY ? files.filter((f) => toId(f).includes(ONLY.toLowerCase())) : files;
+
+  if (selected.length === 0) {
+    console.error(ONLY ? `No image matches "${ONLY}".` : "No images in /images.");
+    process.exit(1);
+  }
+
+  env.cacheDir = path.join(ROOT, ".cache", "models");
+  console.log(`Loading ${MODEL_ID} (first run downloads it)...`);
+  const estimateDepth = await pipeline("depth-estimation", MODEL_ID, { dtype: "fp32" });
+
+  for (const file of selected) {
+    const id = toId(file);
+    const src = path.join(IMAGES_DIR, file);
+    const outDir = path.join(PACKS_DIR, id);
+    await mkdir(outDir, { recursive: true });
+
+    const started = Date.now();
+
+    // Decode once with sharp (handles PNG/JPG/WebP and EXIF rotation), drop alpha.
+    const { data, info } = await sharp(src)
+      .rotate()
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+
+    // Depth Anything predicts relative inverse depth: higher = nearer.
+    // The pipeline rescales it to the input size and normalizes it to 0..255,
+    // so white = near and black = far, as the shader expects.
+    const { depth } = await estimateDepth(new RawImage(data, width, height, 3));
+
+    const grown = dilate(depth.data, depth.width, depth.height, DILATE);
+    let depthImg = sharp(Buffer.from(grown), {
+      raw: { width: depth.width, height: depth.height, channels: 1 },
+    });
+    if (BLUR > 0) depthImg = depthImg.blur(Math.max(0.3, BLUR)); // sharp's minimum sigma is 0.3
+    await depthImg.png({ compressionLevel: 9 }).toFile(path.join(outDir, "depth.png"));
+
+    await sharp(src).rotate().webp({ quality: 92 }).toFile(path.join(outDir, "image.webp"));
+    await sharp(src).rotate().resize({ width: 180 }).webp({ quality: 75 }).toFile(path.join(outDir, "thumb.webp"));
+
+    const configPath = path.join(outDir, "config.json");
+    if (RESET_CONFIG || !(await exists(configPath))) {
+      await writeFile(configPath, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
+    }
+
+    console.log(`  ${id}  ${width}x${height}  ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  }
+
+  await writeIndex();
+  console.log(`Done. Packs are in ${path.relative(ROOT, PACKS_DIR)}/`);
+}
+
+/** Lists every pack folder that has the required files, so the preview can show them. */
+async function writeIndex() {
+  const entries = await readdir(PACKS_DIR, { withFileTypes: true });
+  const packs = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const dir = path.join(PACKS_DIR, e.name);
+    const required = ["image.webp", "depth.png", "config.json"];
+    const ok = await Promise.all(required.map((f) => exists(path.join(dir, f))));
+    if (!ok.every(Boolean)) continue;
+    const { width, height } = await sharp(path.join(dir, "image.webp")).metadata();
+    packs.push({ id: e.name, title: toTitle(e.name), width, height });
+  }
+  packs.sort((a, b) => a.id.localeCompare(b.id));
+  await writeFile(path.join(PACKS_DIR, "index.json"), JSON.stringify(packs, null, 2) + "\n");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
