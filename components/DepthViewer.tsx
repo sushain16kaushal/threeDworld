@@ -30,11 +30,44 @@ type Props = {
   showDepth?: boolean;
   /** Change this number to replay the unlock-zoom animation. */
   replayToken?: number;
+  /** Stress test: tint stretched pixels red. */
+  stress?: boolean;
+  /** Hold the tilt here (each axis -1..1, before `vertical`) instead of following the input. */
+  tiltOverride?: { x: number; y: number } | null;
   /** Position + size of the viewer, e.g. "absolute inset-0". Default: "relative". */
   className?: string;
 };
 
-type Textures = { image: THREE.Texture; depth: THREE.Texture; aspect: number };
+type Textures = { image: THREE.Texture; depth: THREE.Texture; blur: THREE.Texture; aspect: number };
+
+/** Width the smart-fit fill texture is halved down to (see uBlur in parallax.frag). */
+const BLUR_MAX_WIDTH = 32;
+
+/**
+ * The tiny image copy for the smart-fit fill: halve with smoothing until at most
+ * BLUR_MAX_WIDTH wide. Android does the same with Bitmap.createScaledBitmap(…, filter = true).
+ */
+function makeBlurTexture(image: HTMLImageElement | ImageBitmap) {
+  let src: CanvasImageSource = image;
+  let w = image.width, h = image.height;
+  while (w > BLUR_MAX_WIDTH) {
+    const next = Object.assign(document.createElement("canvas"), {
+      width: Math.max(1, Math.floor(w / 2)),
+      height: Math.max(1, Math.floor(h / 2)),
+    });
+    const ctx = next.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, next.width, next.height);
+    src = next;
+    w = next.width;
+    h = next.height;
+  }
+  const tex = new THREE.CanvasTexture(src as HTMLCanvasElement);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
 
 /**
  * Renders a wallpaper with depth parallax. Reusable anywhere a live 3D preview is needed:
@@ -48,6 +81,8 @@ export default function DepthViewer({
   motion,
   showDepth = false,
   replayToken = 0,
+  stress = false,
+  tiltOverride = null,
   className,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,6 +96,8 @@ export default function DepthViewer({
   // don't rebuild the WebGL scene.
   const configRef = useRef(config);
   const showDepthRef = useRef(showDepth);
+  const stressRef = useRef(stress);
+  const tiltOverrideRef = useRef(tiltOverride);
   const texturesRef = useRef<Textures | null>(null);
   /** When the wallpaper last appeared (performance.now()), for the unlock-zoom animation. */
   const shownAtRef = useRef(0);
@@ -70,7 +107,9 @@ export default function DepthViewer({
   useEffect(() => {
     configRef.current = config;
     showDepthRef.current = showDepth;
-  }, [config, showDepth]);
+    stressRef.current = stress;
+    tiltOverrideRef.current = tiltOverride;
+  }, [config, showDepth, stress, tiltOverride]);
 
   // ---- WebGL setup: once per mount ----
   useEffect(() => {
@@ -96,10 +135,15 @@ export default function DepthViewer({
     const uniforms = {
       uImage: { value: null as THREE.Texture | null },
       uDepth: { value: null as THREE.Texture | null },
+      uBlur: { value: null as THREE.Texture | null },
       uOffset: { value: new THREE.Vector2() },
       uMovement: { value: 0 },
       uZoom: { value: 1 },
+      uUnlock: { value: 1 },
       uCover: { value: new THREE.Vector2(1, 1) },
+      uFocus: { value: new THREE.Vector2(0.5, 0.5) },
+      uFit: { value: 0 },
+      uSubject: { value: new THREE.Vector4(0, 0, 1, 1) },
       uTime: { value: 0 },
       uSheen: { value: 0 },
       uGlow: { value: 0 },
@@ -107,6 +151,7 @@ export default function DepthViewer({
       uRain: { value: 0 },
       uSurf: { value: 0 },
       uSparkle: { value: 0 },
+      uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
     let disposed = false;
@@ -139,7 +184,9 @@ export default function DepthViewer({
       last = now;
 
       const cfg = configRef.current;
-      const offset = motion.update(dt, now, cfg);
+      const live = motion.update(dt, now, cfg);
+      const hold = tiltOverrideRef.current;
+      const offset = hold ? { x: hold.x, y: hold.y * cfg.vertical } : live;
       const tex = texturesRef.current;
       if (!material || !tex) return;
 
@@ -150,9 +197,16 @@ export default function DepthViewer({
 
       uniforms.uImage.value = showDepthRef.current ? tex.depth : tex.image;
       uniforms.uDepth.value = tex.depth;
+      uniforms.uBlur.value = tex.blur;
       uniforms.uOffset.value.set(offset.x, offset.y);
       uniforms.uMovement.value = cfg.movement;
-      uniforms.uZoom.value = cfg.zoom * unlockZoomFactor(cfg.unlockZoom, now - shownAtRef.current);
+      // Texture UV runs bottom-up, config's focusY top-down.
+      uniforms.uFocus.value.set(cfg.focusX, 1 - cfg.focusY);
+      uniforms.uFit.value = cfg.fit === "smart" ? 1 : 0;
+      const [x0, y0, x1, y1] = cfg.subject;
+      uniforms.uSubject.value.set(x0, 1 - y1, x1, 1 - y0);
+      uniforms.uZoom.value = cfg.zoom;
+      uniforms.uUnlock.value = unlockZoomFactor(cfg.unlockZoom, now - shownAtRef.current);
       uniforms.uTime.value = shaderTime(now);
       // Effects are off in depth view, so the raw depth map is visible.
       const fx = showDepthRef.current ? 0 : 1;
@@ -162,6 +216,7 @@ export default function DepthViewer({
       uniforms.uRain.value = cfg.rain * fx;
       uniforms.uSurf.value = cfg.surf * fx;
       uniforms.uSparkle.value = cfg.sparkle * fx;
+      uniforms.uStress.value = stressRef.current ? 1 : 0;
 
       renderer.render(scene, camera);
     };
@@ -198,9 +253,11 @@ export default function DepthViewer({
         depth.generateMipmaps = false;
 
         const old = texturesRef.current;
-        texturesRef.current = { image, depth, aspect: imageAspect };
+        const blur = makeBlurTexture(image.image as HTMLImageElement);
+        texturesRef.current = { image, depth, blur, aspect: imageAspect };
         shownAtRef.current = performance.now(); // play the unlock zoom for each new wallpaper
         old?.image.dispose();
+        old?.blur.dispose();
         old?.depth.dispose();
         setLoaded({ url: imageUrl });
       })
@@ -217,6 +274,7 @@ export default function DepthViewer({
   useEffect(
     () => () => {
       texturesRef.current?.image.dispose();
+      texturesRef.current?.blur.dispose();
       texturesRef.current?.depth.dispose();
       texturesRef.current = null;
     },

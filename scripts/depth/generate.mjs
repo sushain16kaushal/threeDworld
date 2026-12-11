@@ -7,7 +7,9 @@
  *
  *   image.webp   the wallpaper (same resolution as the source image)
  *   depth.png    8-bit grayscale depth map, same resolution (white = near, black = far)
- *   config.json  default shader settings (created once, never overwritten)
+ *   config.json  default shader settings (created once, never overwritten), except "subject":
+ *                the box around the near objects, detected from the depth map. Written for a new
+ *                pack, and again when the image's size changes (e.g. after outpainting it).
  *   thumb.webp   small thumbnail for the preview's wallpaper switcher (preview only)
  *
  * It also writes /public/packs/index.json, the list of packs the preview shows.
@@ -23,11 +25,12 @@
  *   npm run depth -- --reset-config   also overwrite existing config.json with the defaults
  */
 
-import { readdir, mkdir, writeFile, access } from "node:fs/promises";
+import { readdir, mkdir, readFile, writeFile, access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { pipeline, env, RawImage } from "@huggingface/transformers";
+import { NO_SUBJECT_AREA, detectSubject } from "../../lib/crop.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const IMAGES_DIR = path.join(ROOT, "images");
@@ -42,6 +45,7 @@ const DEFAULT_CONFIG = {
   smoothing: 0.1,
   autoSway: true,
   vertical: 0.2,
+  sensitivity: 1.5,
   sheen: 0.5,
   glow: 0.4,
   fog: 0.4,
@@ -49,6 +53,10 @@ const DEFAULT_CONFIG = {
   surf: 0,
   sparkle: 0,
   unlockZoom: 0.1,
+  focusX: 0.5,
+  focusY: 0.5,
+  fit: "smart",
+  subject: [0, 0, 1, 1],
 };
 
 // ---- CLI args ---------------------------------------------------------------
@@ -138,6 +146,9 @@ async function main() {
     await mkdir(outDir, { recursive: true });
 
     const started = Date.now();
+    const imagePath = path.join(outDir, "image.webp");
+    // Read from a buffer: sharp keeps a file it opened locked on Windows, so writing it again would fail.
+    const oldSize = (await exists(imagePath)) ? await sharp(await readFile(imagePath)).metadata() : null;
 
     // Decode once with sharp (handles PNG/JPG/WebP and EXIF rotation), drop alpha.
     const { data, info } = await sharp(src)
@@ -159,12 +170,27 @@ async function main() {
     if (BLUR > 0) depthImg = depthImg.blur(Math.max(0.3, BLUR)); // sharp's minimum sigma is 0.3
     await depthImg.png({ compressionLevel: 9 }).toFile(path.join(outDir, "depth.png"));
 
-    await sharp(src).rotate().webp({ quality: 92 }).toFile(path.join(outDir, "image.webp"));
+    await sharp(src).rotate().webp({ quality: 92 }).toFile(imagePath);
     await sharp(src).rotate().resize({ width: 180 }).webp({ quality: 75 }).toFile(path.join(outDir, "thumb.webp"));
 
+    // The subject box comes from the final depth map, as the preview and shader see it.
+    const final = await sharp(path.join(outDir, "depth.png")).greyscale().raw().toBuffer({ resolveWithObject: true });
+    const subject = detectSubject(final.data, final.info.width, final.info.height);
+    // No single subject (rain on glass, a texture): fill the screen instead of zooming out.
+    const fit = (subject[2] - subject[0]) * (subject[3] - subject[1]) >= NO_SUBJECT_AREA ? "cover" : "smart";
+
     const configPath = path.join(outDir, "config.json");
+    const sizeChanged = oldSize && (oldSize.width !== width || oldSize.height !== height);
     if (RESET_CONFIG || !(await exists(configPath))) {
-      await writeFile(configPath, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
+      await writeFile(configPath, JSON.stringify({ ...DEFAULT_CONFIG, fit, subject }, null, 2) + "\n");
+    } else {
+      const config = JSON.parse(await readFile(configPath, "utf8"));
+      if (!config.subject || sizeChanged) {
+        config.subject = subject;
+        config.fit = fit;
+        await writeFile(configPath, JSON.stringify(config, null, 2) + "\n");
+        console.log(`  ${id}  subject ${subject.join(", ")}${sizeChanged ? " (image size changed)" : ""}`);
+      }
     }
 
     console.log(`  ${id}  ${width}x${height}  ${((Date.now() - started) / 1000).toFixed(1)}s`);

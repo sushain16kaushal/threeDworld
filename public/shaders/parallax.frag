@@ -6,11 +6,19 @@
 // Inputs:
 //   uImage      the wallpaper (image.webp)
 //   uDepth      its depth map (depth.png): white = near, black = far
+//   uBlur       a tiny copy of the image for the smart-fit fill: halve image.webp (with filtering)
+//               until it's at most 32 px wide. GL_LINEAR + GL_CLAMP_TO_EDGE, no mipmaps.
 //   uOffset     smoothed tilt, each axis in -1..1 (0,0 = phone/mouse at rest).
 //               +x = viewer moves right, +y = viewer moves up. config "vertical" is already applied.
 //   uMovement   config.json "movement": how far the nearest/farthest pixels shift, in UV units
-//   uZoom       config.json "zoom" (times the unlock-zoom animation, done on the CPU)
+//   uZoom       config.json "zoom"
+//   uUnlock     unlock-zoom animation factor, >= 1: 1 + unlockZoom * (1 - t)^3, t = 0..1 over 0.9 s
 //   uCover      aspect fix so the image covers the screen without stretching (see below)
+//   uFocus      config.json (focusX, 1.0 - focusY): the image point the crop is centred on,
+//               in texture UV ((0,0) = bottom-left). (0.5, 0.5) = centre.
+//   uFit        config.json "fit": 1.0 = "smart" (never cut the subject), 0.0 = "cover"
+//   uSubject    config.json "subject" [x0, y0, x1, y1] (0..1, top-left origin) in texture UV:
+//               vec4(x0, 1.0 - y1, x1, 1.0 - y0). The part of the image that must stay on screen.
 //   uTime       seconds, wrapped (e.g. time % 1000.0) to keep float precision
 //   uSheen      config.json "sheen":     light sweep on near objects that follows the tilt, 0 = off
 //   uGlow       config.json "glow":      neon lights pulse, 0 = off
@@ -18,11 +26,22 @@
 //   uRain       config.json "rain":      rain streaks, hidden behind near objects, 0 = off
 //   uSurf       config.json "surf":      bands of light rolling in over glowing water, far to near, 0 = off
 //   uSparkle    config.json "sparkle":   twinkling glints drifting on glowing water, 0 = off
+//   uStress     preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
 //   screenAspect = width / height, imageAspect = imageWidth / imageHeight
 //   screen wider than image:  uCover = vec2(1.0, imageAspect / screenAspect)
 //   otherwise:                uCover = vec2(screenAspect / imageAspect, 1.0)
+//
+// Framing: on a screen with a different aspect than the image (most phones are ~20:9, the
+// images 9:16), "cover" crops the sides. uFocus slides the visible window towards the subject,
+// but never so far that the parallax shift (uMovement / 2) could pull pixels from past the
+// image edge.
+// "Smart" fit (uFit = 1) also guarantees that uSubject stays on screen, even at full tilt:
+// when it doesn't fit, the view zooms out just enough, and the screen area past the image
+// edges is filled with a blurred, darkened mirror of the image. When the subject fits,
+// it looks exactly like cover.
+// cropWindow() in lib/crop.ts is the same maths on the CPU, for UI and tests.
 
 // highp where available: with mediump, UVs on a ~1700px texture can snap to 1-2px steps on some phones.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -33,10 +52,15 @@ precision mediump float;
 
 uniform sampler2D uImage;
 uniform sampler2D uDepth;
+uniform sampler2D uBlur;
 uniform vec2 uOffset;
 uniform float uMovement;
 uniform float uZoom;
+uniform float uUnlock;
 uniform vec2 uCover;
+uniform vec2 uFocus;
+uniform float uFit;
+uniform vec4 uSubject;
 uniform float uTime;
 uniform float uSheen;
 uniform float uGlow;
@@ -44,12 +68,16 @@ uniform float uFog;
 uniform float uRain;
 uniform float uSurf;
 uniform float uSparkle;
+uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
 
 // Depth that stays still. 0.5 = mid-depth: near pixels move one way, far pixels the other,
 // so the largest shift at either end is only half of uMovement.
 const float FOCUS = 0.5;
+
+// Smart fit: the sharp image fades into the blurred fill over this distance (UV) at its edges.
+const float EDGE_FEATHER = 0.03;
 
 // Depth layers checked per pixel. More = cleaner edges, fewer = faster. 8 is fine on low-end phones.
 const int STEPS = 12;
@@ -79,34 +107,87 @@ float streaks(vec2 p, float columns, float speed, float seed) {
   return step(r, 0.45) * line * drop;
 }
 
-void main() {
-  // Cover the screen and zoom in around the centre.
-  vec2 base = (vUv - 0.5) * uCover / uZoom + 0.5;
-  vec2 k = uOffset * uMovement; // shift per unit of (depth - FOCUS)
+// Mirror UVs at the image edges (valid for -1..2).
+vec2 mirrorUv(vec2 p) {
+  return 1.0 - abs(1.0 - abs(p));
+}
 
-  // ---- Parallax by ray-marching the depth map ----
-  // For this screen pixel, a surface at depth h would show the image at base + k*(h - FOCUS).
-  // Walk h from nearest (1) to farthest (0) and stop at the first layer where the depth map
-  // is at least that near: the frontmost surface wins, so near objects hide what's behind
-  // them instead of showing their edges twice.
+// Smart fit: what fills the screen past the image edge. A blurred, darkened mirror of the
+// image (from the tiny uBlur copy, softened with 4 taps), darker further out.
+// `outside` = distance past the edge in UV (<= 0 inside).
+vec3 edgeFill(vec2 uv, float outside) {
+  vec2 m = mirrorUv(uv);
+  const float R = 0.02;
+  vec3 c = texture2D(uBlur, mirrorUv(m + vec2(R, R))).rgb
+         + texture2D(uBlur, mirrorUv(m + vec2(-R, R))).rgb
+         + texture2D(uBlur, mirrorUv(m + vec2(R, -R))).rgb
+         + texture2D(uBlur, mirrorUv(m + vec2(-R, -R))).rgb;
+  return c * 0.25 * (0.7 - 0.35 * smoothstep(0.0, 0.2, outside));
+}
+
+// ---- Parallax by ray-marching the depth map ----
+// For a screen pixel at `base`, a surface at depth h would show the image at base + k*(h - FOCUS).
+// Walk h from nearest (1) to farthest (0) and stop at the first layer where the depth map
+// is at least that near: the frontmost surface wins, so near objects hide what's behind
+// them instead of showing their edges twice. Returns h.
+float marchDepth(vec2 base, vec2 k) {
   float prevH = 1.0;
   float prevGap = texture2D(uDepth, base + k * (1.0 - FOCUS)).r - 1.0; // <= 0
-  float h = 0.0;
   for (int i = 1; i <= STEPS; i++) {
     float layer = 1.0 - float(i) / float(STEPS);
     float gap = texture2D(uDepth, base + k * (layer - FOCUS)).r - layer;
     if (gap >= 0.0) {
       // Crossed the surface between prevH and layer: interpolate for a smooth result.
-      h = mix(prevH, layer, prevGap / min(prevGap - gap, -0.0001));
-      break;
+      return mix(prevH, layer, prevGap / min(prevGap - gap, -0.0001));
     }
     prevH = layer;
     prevGap = gap;
   }
+  return 0.0;
+}
+
+void main() {
+  // ---- Framing ----
+  // Size of the screen in image UV: cover the screen, zoomed in by uZoom.
+  vec2 win = uCover / uZoom;
+  float shift = 0.5 * uMovement; // largest parallax shift, either way
+  // Smart fit: the subject plus the parallax shift on each side, but no further than the
+  // image edges (a subject touching an edge already ends there).
+  vec2 keepLo = max(uSubject.xy - shift, 0.0);
+  vec2 keepHi = min(uSubject.zw + shift, 1.0);
+  // Zoom out until that fits.
+  vec2 need = keepHi - keepLo;
+  win *= mix(1.0, max(1.0, max(need.x / win.x, need.y / win.y)), uFit);
+  win /= uUnlock;
+  vec2 halfSize = 0.5 * win;
+  // Centre on the focus point, but keep `shift` of image past the screen edges when there's room.
+  vec2 limit = min(halfSize + shift, vec2(0.5));
+  vec2 center = clamp(uFocus, limit, 1.0 - limit);
+  // Smart fit: then move just enough to keep the whole subject on screen (centre it if it
+  // can't fit, which only happens during the unlock zoom).
+  vec2 lo = keepHi - halfSize;
+  vec2 hi = keepLo + halfSize;
+  vec2 keep = mix(clamp(center, min(lo, hi), max(lo, hi)), 0.5 * (keepLo + keepHi), step(hi, lo));
+  center = mix(center, keep, uFit);
+  vec2 base = (vUv - 0.5) * win + center;
+  vec2 k = uOffset * uMovement; // shift per unit of (depth - FOCUS)
+
+  float h = marchDepth(base, k);
   vec2 uv = base + k * (h - FOCUS);
 
   float depth = texture2D(uDepth, uv).r;
   vec3 color = texture2D(uImage, uv).rgb;
+
+  // Past the image edge (smart fit, or a zoom too low for the movement): blurred fill,
+  // treated as far away so the near-object effects skip it.
+  float outside = max(max(-uv.x, uv.x - 1.0), max(-uv.y, uv.y - 1.0));
+  float feather = EDGE_FEATHER * uFit;
+  if (outside > -feather) {
+    // (smoothstep needs edge0 < edge1, so no feather in cover mode)
+    float t = feather > 0.0 ? smoothstep(-feather, feather, outside) : 1.0;
+    color = mix(color, edgeFill(uv, outside), t);
+    depth = mix(depth, 0.0, t);
+  }
   float luma = dot(color, vec3(0.299, 0.587, 0.114));
 
   // ---- Glowing water: blue/cyan pixels that aren't sky (sky has depth ~0) ----
@@ -152,6 +233,18 @@ void main() {
   float diagonal = dot(vUv - 0.5, vec2(0.86, 0.5));
   float band = exp(-pow((diagonal - uOffset.x * 0.6 - uOffset.y * 0.3) * 6.0, 2.0));
   color += vec3(0.8, 0.9, 1.0) * band * near * (0.3 + luma) * uSheen * 0.35;
+
+  // ---- Stress test (preview only): red where the march stretches pixels ----
+  // A step on screen that moves less than STRETCH_RATIO of a normal step through the image.
+  if (uStress > 0.5) {
+    const float D = 0.006;
+    const float STRETCH_RATIO = 0.35;
+    vec2 bx = base + vec2(D, 0.0);
+    vec2 by = base - vec2(0.0, D); // the CPU check steps down the image; v runs bottom-up here
+    float sx = (bx.x + k.x * (marchDepth(bx, k) - FOCUS) - uv.x) / D;
+    float sy = (uv.y - (by.y + k.y * (marchDepth(by, k) - FOCUS))) / D;
+    if (sx < STRETCH_RATIO || sy < STRETCH_RATIO) color = mix(color, vec3(1.0, 0.1, 0.1), 0.65);
+  }
 
   gl_FragColor = vec4(color, 1.0);
 }

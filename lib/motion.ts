@@ -17,6 +17,12 @@ export type WallpaperConfig = {
   autoSway: boolean;
   /** Share of the movement used for up/down tilt, 0..1. 0 = left/right only. */
   vertical: number;
+  /**
+   * How little you need to tilt the phone for the full effect: full at TILT_RANGE_DEG / sensitivity
+   * degrees (1 = 8°, 1.5 ≈ 5.3°). Makes the effect feel stronger without moving pixels further,
+   * so nothing more can break.
+   */
+  sensitivity: number;
   /** Effects, 0..1 each, 0 = off. sheen: light sweep on near objects that follows the tilt. */
   sheen: number;
   /** Neon lights pulse. Animates constantly (costs battery on a phone). */
@@ -31,6 +37,23 @@ export type WallpaperConfig = {
   sparkle: number;
   /** Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off. */
   unlockZoom: number;
+  /**
+   * Framing: the image point (0..1, 0 = left / top) the crop is centred on when the screen's
+   * aspect differs from the image's. 0.5 = centre. See cropWindow() in lib/crop.ts.
+   */
+  focusX: number;
+  focusY: number;
+  /**
+   * "smart": the subject is never cut off. When it doesn't fit the screen, the view zooms out
+   * just enough and fills past the image edges with a blurred mirror. Same as "cover" otherwise.
+   * "cover": always fill the screen with the image, even if that cuts the subject.
+   */
+  fit: "smart" | "cover";
+  /**
+   * [x0, y0, x1, y1], 0..1 with (0,0) = top-left: the part of the image that must stay on screen
+   * with fit "smart". Detected from the depth map by `npm run depth`; [0, 0, 1, 1] = the whole image.
+   */
+  subject: [number, number, number, number];
 };
 
 export const DEFAULT_CONFIG: WallpaperConfig = {
@@ -39,6 +62,7 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   smoothing: 0.1,
   autoSway: true,
   vertical: 0.2,
+  sensitivity: 1.5,
   sheen: 0.5,
   glow: 0.4,
   fog: 0.4,
@@ -46,6 +70,10 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   surf: 0,
   sparkle: 0,
   unlockZoom: 0.1,
+  focusX: 0.5,
+  focusY: 0.5,
+  fit: "smart",
+  subject: [0, 0, 1, 1],
 };
 
 /** Length of the unlock-zoom animation. */
@@ -58,8 +86,11 @@ export function unlockZoomFactor(unlockZoom: number, ms: number) {
   return 1 + unlockZoom * (1 - easeOut);
 }
 
-/** Degrees of rotation away from rest that give full offset (|offset| = 1). */
+/** Degrees of rotation away from rest that give full offset (|offset| = 1), at sensitivity 1. */
 export const TILT_RANGE_DEG = 8;
+/** Auto-sway: how far it swings, as a share of full tilt (left/right, up/down before `vertical`). */
+export const SWAY_X = 0.85;
+export const SWAY_Y = 0.35;
 /** Time constant (s) for the wallpaper to drift back to centre when the phone is held still. */
 const RECENTER_SECONDS = 5;
 /** Gyroscope readings below this (deg/s) are treated as sensor noise and ignored. */
@@ -83,6 +114,8 @@ export class MotionController {
   private lastActive: Vec2 = { x: 0, y: 0 };
   private lastInputAt = -Infinity;
   private time = 0;
+  /** Degrees for full offset: TILT_RANGE_DEG / config.sensitivity, set each update(). */
+  private range = TILT_RANGE_DEG;
 
   /** Gyroscope path: rotation integrated from rotation rate, in degrees. */
   private rotated: Vec2 | null = null;
@@ -111,8 +144,9 @@ export class MotionController {
     const dz = (v: number) => (Math.abs(v) < GYRO_DEADZONE_DEG_S ? 0 : v);
     const r = this.rotated ?? { x: 0, y: 0 };
     // Clamp to the tilt range so turning back responds immediately (no wind-up).
-    r.x = clamp(r.x + dz(gammaRate) * dt, -TILT_RANGE_DEG, TILT_RANGE_DEG);
-    r.y = clamp(r.y + dz(betaRate) * dt, -TILT_RANGE_DEG, TILT_RANGE_DEG);
+    const range = this.range;
+    r.x = clamp(r.x + dz(gammaRate) * dt, -range, range);
+    r.y = clamp(r.y + dz(betaRate) * dt, -range, range);
     this.rotated = r;
     if (Math.hypot(betaRate, gammaRate) > GYRO_ACTIVE_DEG_S) this.lastInputAt = now;
   }
@@ -131,13 +165,14 @@ export class MotionController {
   /** Advance by dt seconds and return the new smoothed offset. Call once per frame. */
   update(dt: number, now: number, config: WallpaperConfig): Vec2 {
     this.time += dt;
+    this.range = TILT_RANGE_DEG / clamp(config.sensitivity, 0.5, 3);
 
     if (this.rotated) {
       // Rotation decays back to 0, so the wallpaper re-centres whenever the phone is still.
       const decay = Math.exp(-dt / RECENTER_SECONDS);
       this.rotated.x *= decay;
       this.rotated.y *= decay;
-      this.input = { x: this.rotated.x / TILT_RANGE_DEG, y: this.rotated.y / TILT_RANGE_DEG };
+      this.input = { x: this.rotated.x / this.range, y: this.rotated.y / this.range };
     } else if (this.gyro && this.gyroRest) {
       // The resting angle slowly follows how the phone is held, so any holding angle
       // (sitting, lying down) becomes the neutral position after a few seconds.
@@ -145,8 +180,8 @@ export class MotionController {
       this.gyroRest.beta += (this.gyro.beta - this.gyroRest.beta) * k;
       this.gyroRest.gamma += (this.gyro.gamma - this.gyroRest.gamma) * k;
 
-      const x = (this.gyro.gamma - this.gyroRest.gamma) / TILT_RANGE_DEG;
-      const y = (this.gyro.beta - this.gyroRest.beta) / TILT_RANGE_DEG;
+      const x = (this.gyro.gamma - this.gyroRest.gamma) / this.range;
+      const y = (this.gyro.beta - this.gyroRest.beta) / this.range;
       this.setInput(clamp(x, -1, 1), clamp(y, -1, 1), now);
     }
 
@@ -156,8 +191,8 @@ export class MotionController {
       const idle = now - this.lastInputAt;
       const w = clamp((idle - IDLE_MS) / SWAY_FADE_MS, 0, 1);
       const sway = {
-        x: Math.sin(this.time * 0.55) * 0.6,
-        y: Math.sin(this.time * 0.37 + 1.3) * 0.35,
+        x: Math.sin(this.time * 0.55) * SWAY_X,
+        y: Math.sin(this.time * 0.37 + 1.3) * SWAY_Y,
       };
       target = {
         x: this.input.x * (1 - w) + sway.x * w,
@@ -191,6 +226,9 @@ export class MotionController {
  * Largest shift of any pixel (UV units) vs. the margin the zoom leaves at each edge.
  * If shift > margin, the image edge's last row of pixels gets stretched into view.
  */
+/** Smallest zoom that keeps the parallax shift for `movement` inside the image (see edgeCheck). */
+export const minZoom = (movement: number) => Math.ceil((1 / (1 - movement)) * 1000) / 1000;
+
 export function edgeCheck(config: WallpaperConfig) {
   const maxShift = config.movement * 0.5; // |uOffset| <= 1 and |depth - FOCUS| <= 0.5
   const margin = (1 - 1 / config.zoom) / 2;

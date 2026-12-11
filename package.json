@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "depth": "node scripts/depth/generate.mjs"
+    "depth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/generate.mjs",
+    "check:safe": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-safe-zone.mjs",
+    "prep:outpaint": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/prep-outpaint.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

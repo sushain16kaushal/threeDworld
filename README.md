@@ -10,17 +10,18 @@ It's a Next.js app, so the store and dashboard can be added later as more pages.
 
 ## Quick start
 
-Requires Node 20 or newer.
+Requires Node 22.18 or newer (the scripts import the TypeScript files in `lib/` directly).
 
 ```bash
 npm install
 npm run depth        # images/*.png  ->  public/packs/<name>/
+npm run check:safe   # does every pack keep its subject on screen on every phone?
 npm run dev          # open http://localhost:3000/preview
 ```
 
 ## 1. Depth maps
 
-Put the wallpapers in `/images` as PNG, JPG or WebP, vertical 9:16. Then run:
+Put the wallpapers in `/images` as PNG, JPG or WebP. New images should be **1024 × 2048 (1:2) with the subject inside the safe zone**, so no phone cuts it off: see [IMAGE_SPEC.md](IMAGE_SPEC.md). (The current packs are 9:16.) Then run:
 
 ```bash
 npm run depth                       # every image
@@ -53,6 +54,34 @@ Each image becomes a pack in `public/packs/<name>/`, and the folder name comes f
 - A region at the wrong depth: regenerate the image with clearer foreground, midground and background layers. Glass, reflections, fog and thin wires confuse the model most.
 - You can also paint over `depth.png` in any image editor. The shader just reads the gray value.
 
+### Depth: how far can it move?
+
+At full tilt, near objects uncover background the photo doesn't have, and the shader stretches pixels across that gap. The more `movement`, the wider those smears. `lib/stretch.ts` runs the shader's ray-march on the CPU and measures the share of the image that's stretched at the worst full-tilt corner; a wallpaper's **safe movement** keeps it at or under 2% (set by eye: at 3% the streaks show), up to 0.12. `npm run check:safe` reports it, `--tune` applies it (and the zoom it needs), and the preview's stress test shows the pixels in red. Images with clean depth (the sea, a wave against the sky) take a lot; thin near objects in front of a busy background (railings, a lantern on a wall) take little. With fit "smart", `--tune` also stops before the blurred bands grow past 15%.
+
+To make the effect *feel* stronger without risk, raise `sensitivity` instead: the same shift, from less tilt.
+
+### Safe zone check
+
+```bash
+npm run check:safe                  # every pack
+npm run check:safe -- --only street # some packs
+npm run check:safe -- --strict      # exit code 1 on any warning, for CI
+npm run check:safe -- --fix         # detect every pack's subject again and write it to config.json
+npm run check:safe -- --tune        # set every pack's movement to its safe limit (see Depth below)
+```
+
+**Subject:** `npm run depth` finds each image's subject in the depth map (what stands out from its surroundings or is near: a person, a car, a drop, a wave against the sky) and writes its box to `config.json` as `subject`. Ground along the bottom and framing at the edges (walls, a ceiling, a window frame) are left out, because cutting them is fine. It's a first guess: depth can't tell a splash from the water around it, so check the violet box in the preview and draw your own where it's wrong. When the box covers most of the image (rain on glass), there's no single subject and the pack gets fit `cover`.
+
+**Fit:** with `fit: "smart"` (the default) the subject is never cut off, on any screen. When it doesn't fit, the view zooms out just enough and the screen past the image edges shows a blurred, darkened mirror of the image. When it fits, it looks exactly like `cover`, which always fills the screen with the image.
+
+`check:safe` reports per pack whether the subject stays inside the safe zone, and how far smart fit zooms out on the worst phone. Above 15% the blurred bands get big: those images are worth outpainting:
+
+```bash
+npm run prep:outpaint -- --only hovercar
+```
+
+This writes `outpaint/<id>/canvas.png` (the image on a 1024 × 2048 canvas with the subject inside the safe zone, transparent where an AI outpainting tool should paint), `mask.png` and `guide.png`. Save the outpainted result as `images/<id>.png` and run `npm run depth -- --only <id>`: the image's size changed, so the subject is detected again. See [IMAGE_SPEC.md](IMAGE_SPEC.md).
+
 ## 2. Web preview
 
 `/preview` shows each pack full-screen at 9:16:
@@ -61,6 +90,10 @@ Each image becomes a pack in `public/packs/<name>/`, and the folder name comes f
 - **Sliders:** Movement, Zoom, Smoothing and Up/down tilt, plus an Auto-sway toggle. The Effects sliders cover Light sweep, Neon glow and Fog. The current values are shown live as `config.json`.
 - **Export config:** *Copy* or download `config.json`. To keep the values, save it over `public/packs/<name>/config.json`.
 - **Show depth map:** draws the depth map with the same motion, to check its quality.
+- **Stress test:** *Show stretched pixels* tints red where the depth breaks (pixels smeared across background a near object uncovers), and *Full left* / *Full right* hold the tilt there. It also shows the stretched share at full tilt and the wallpaper's safe Movement, with a button to use it.
+- **Sensitivity:** how little you tilt for the full effect. Makes it feel stronger without moving pixels further.
+- **Links:** `/preview?pack=<id>&screen=9x21&tilt=right&stress=1&safe=1&lock=1` opens a pack on a screen shape, holds the tilt, and turns on the overlays (each part optional).
+- **Framing:** pick a screen shape (20:9 phone by default, also 16:9, 19.5:9, 21:9, foldable, tablet; desktop only, a phone uses its own screen). The crop map shows which part of the image is on screen at rest and what can come into view at full tilt. Click or drag on it to set `focusX` / `focusY`. The green **safe zone** is the part visible on every phone (16:9 to 21:9) even at full tilt, red marks the detected subject outside it, and violet is the subject box that smart fit keeps on screen. *Fit* switches between smart and cover; *Detect subject*, *Draw subject* (drag a box on the map) and *Whole image* set the box. *Safe zone on wallpaper* draws it on the wallpaper too. *Lock screen overlay* draws a status bar, clock and gesture bar on top.
 - **Clean view:** hides all UI for screen recordings. Tap the wallpaper to bring it back.
 - If Movement is too strong for the Zoom, a warning tells you the minimum Zoom.
 
@@ -80,8 +113,10 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 ```json
 {
   "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "autoSway": true,
-  "vertical": 0.2, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
-  "rain": 0, "surf": 0, "sparkle": 0, "unlockZoom": 0.1
+  "vertical": 0.2, "sensitivity": 1.5, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
+  "rain": 0, "surf": 0, "sparkle": 0, "unlockZoom": 0.1,
+  "focusX": 0.5, "focusY": 0.5,
+  "fit": "smart", "subject": [0, 0, 1, 1]
 }
 ```
 
@@ -92,6 +127,7 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `smoothing` | Easing per 60 fps frame, 0–1. Lower = smoother and slower. Formula below.                                                                                  |
 | `autoSway`  | Gentle automatic motion when there has been no input for 2 s.                                                                                              |
 | `vertical`  | Share of the motion used for up/down tilt, 0–1. Applied to the y offset before the shader. 0 = left/right only.                                           |
+| `sensitivity` | Full effect at 8° / sensitivity of phone rotation (1.5 ≈ 5.3°). Stronger feel without more pixel shift. |
 | `sheen`     | Light sweep: a diagonal band of light on near objects that slides with the tilt. 0 = off.                                                                  |
 | `glow`      | Neon glow: bright, saturated pixels pulse slowly. 0 = off. **Animates constantly.**                                                                        |
 | `fog`       | Haze drifting through the far distance only. 0 = off. **Animates constantly.**                                                                             |
@@ -99,6 +135,9 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `surf`      | Bands of light rolling in over glowing blue/cyan water, from far to near along the depth map. 0 = off. **Animates constantly.**                           |
 | `sparkle`   | Glints twinkling and drifting on glowing blue/cyan water. 0 = off. **Animates constantly.**                                                               |
 | `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s. 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
+| `focusX`, `focusY` | Framing: the image point (0–1, 0 = left / top) the crop is centred on when the screen's aspect differs from the image's. 0.5 = centre. The shader stops the crop early if the tilt would run off the image edge. Pass to the shader as `uFocus = (focusX, 1 − focusY)`. |
+| `fit` | `"smart"`: the subject is never cut off; zooms out with a blurred fill when needed, otherwise the same as cover. `"cover"`: always fill the screen. Shader: `uFit` = 1 / 0. |
+| `subject` | `[x0, y0, x1, y1]`, 0–1 from the top-left: the part smart fit keeps on screen. `[0, 0, 1, 1]` = the whole image. Shader: `uSubject = (x0, 1 − y1, x1, 1 − y0)`. |
 
 Missing keys fall back to the defaults above, so older config files still work.
 
@@ -106,9 +145,11 @@ Missing keys fall back to the defaults above, so older config files still work.
 
 ## Porting to Android (OpenGL ES)
 
+**Building the app with a coding assistant?** Give it [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md) (e.g. as `CLAUDE.md` in the Android repo). It has everything below in one self-contained file, plus the rules and a "done when" checklist.
+
 To make the Android wallpaper look the same as the preview:
 
-1. **Fragment shader:** use `public/shaders/parallax.frag` as-is. It's GLSL ES 1.00, and its comments explain every uniform, including how to compute `uCover` for the screen aspect.
+1. **Fragment shader:** use `public/shaders/parallax.frag` as-is. It's GLSL ES 1.00, and its comments explain every uniform, including how to compute `uCover` for the screen aspect and `uFocus` from the config.
 2. **Vertex shader:** use a full-screen quad, where `vUv` runs 0..1 with (0,0) at the bottom-left:
    ```glsl
    attribute vec2 aPosition;   // -1..1
@@ -119,19 +160,21 @@ To make the Android wallpaper look the same as the preview:
 3. **Textures:** `GL_LINEAR` filtering and `GL_CLAMP_TO_EDGE` on both. Don't apply sRGB conversion: upload the bytes as-is, like the web does.
    - The images are **not power-of-two** (e.g. 941×1672). On OpenGL ES 2.0 that means **no mipmaps and no `GL_REPEAT`**, or the texture is incomplete and draws black. Mipmaps on the image (`GL_LINEAR_MIPMAP_LINEAR`) are fine only with an ES 3.0 context.
    - `depth.png` is grey stored as RGB. The shader reads only `.r`, so upload it like any other bitmap.
+   - `uBlur` is a third texture for the smart-fit fill: halve the image with filtering (`Bitmap.createScaledBitmap(…, true)`) until it's at most 32 px wide. `GL_LINEAR`, `GL_CLAMP_TO_EDGE`, no mipmaps.
    - Images are under 2048 px on each side, so they fit every phone's `GL_MAX_TEXTURE_SIZE`.
 4. **Motion:** port `lib/motion.ts`. It has no web dependencies, and the key parts are:
    - **Tilt from the gyroscope's rotation speed, not absolute angles.** Absolute angles become unreliable for left/right tilt when the phone is held upright. On Android, use `Sensor.TYPE_GYROSCOPE` (rad/s, convert to deg/s). Its x axis is up/down tilt (`beta` on the web) and its y axis is left/right tilt (`gamma`). Every sensor event:
      - Ignore rates under 1°/s (sensor noise).
-     - `rotX += rateY · dt`, `rotY += rateX · dt`, each clamped to ±8°.
-   - **Offset:** `offset = rot / 8°`, so 8° of rotation gives full movement. Then `offset.y *= vertical`.
+     - `range = 8° / sensitivity`.
+     - `rotX += rateY · dt`, `rotY += rateX · dt`, each clamped to ±range.
+   - **Offset:** `offset = rot / range`, so `range` degrees of rotation give full movement. Then `offset.y *= vertical`.
    - **Re-centering:** every frame, `rot *= exp(−dt/5)`, so the wallpaper drifts back to centre within a few seconds of holding the phone still.
    - **Activity:** rotation faster than 4°/s counts as input and pauses auto-sway.
-   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf` and `uSparkle` from the config. Unlock zoom: `uZoom = zoom · (1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s)))`, where t is the time since the wallpaper became visible.
+   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf` and `uSparkle` from the config. Unlock zoom: `uUnlock = 1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s))`, where t is the time since the wallpaper became visible, and `uZoom = zoom`.
    - **Parallax** is a 12-step ray-march through the depth map (see the shader). If it's slow on low-end phones, lower `STEPS` to 8.
    - **Fallback:** on phones without a gyroscope, the web uses absolute tilt angles instead. See `setOrientation` in `lib/motion.ts`.
    - **Smoothing:** `a = 1 − (1 − smoothing)^(dt·60)`, then `offset += (target − offset) · a` every frame. This doesn't depend on the frame rate.
-   - **Auto-sway:** after 2 s of no input, fade in over 1.5 s to `x = sin(t·0.55)·0.6`, `y = sin(t·0.37 + 1.3)·0.35`.
+   - **Auto-sway:** after 2 s of no input, fade in over 1.5 s to `x = sin(t·0.55)·0.85`, `y = sin(t·0.37 + 1.3)·0.35`.
    - **Sign:** +x means "viewer moved right". Far pixels move with the viewer and near pixels against. Flip the sign if it feels backwards on the device, and tell us so the web matches.
 
 ### Live wallpaper setup (Android side)
@@ -161,6 +204,10 @@ scripts/depth/generate.mjs depth map + pack generator
 public/packs/<name>/       generated packs + index.json
 public/shaders/parallax.frag  shared fragment shader (web + Android)
 lib/motion.ts              input -> smoothed offset (port this to Android)
+lib/crop.ts                framing (same maths as the shader), safe zone, subject detection
+lib/stretch.ts             where the depth breaks: the shader's ray-march on the CPU, safe movement
+scripts/check-safe-zone.mjs  npm run check:safe: is each pack's subject on screen on every phone?
+scripts/prep-outpaint.mjs    npm run prep:outpaint: canvas + mask for outpainting to 1024 × 2048
 lib/packs.ts               pack types and file paths
 components/DepthViewer.tsx reusable three.js viewer
 app/preview/               the preview page and its controls

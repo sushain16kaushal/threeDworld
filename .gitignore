@@ -42,3 +42,6 @@ next-env.d.ts
 
 # depth model cache
 /.cache/
+
+# outpainting work files (npm run prep:outpaint)
+/outpaint/
