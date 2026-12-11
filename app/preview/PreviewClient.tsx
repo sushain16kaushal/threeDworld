@@ -40,6 +40,9 @@ const toExportJson = (c: WallpaperConfig) =>
       rain: +c.rain.toFixed(2),
       surf: +c.surf.toFixed(2),
       sparkle: +c.sparkle.toFixed(2),
+      leaves: +c.leaves.toFixed(2),
+      fireflies: +c.fireflies.toFixed(2),
+      stars: +c.stars.toFixed(2),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -86,8 +89,11 @@ function useDepthSamples(url: string | undefined) {
 /** Stress test tilts: full left/right with a little up, like a real tilt. */
 const HOLD_LEFT = { x: -1, y: 1 };
 const HOLD_RIGHT = { x: 1, y: 1 };
+const HOLD_CENTER = { x: 0, y: 0 };
+const HOLDS = { live: null, center: HOLD_CENTER, left: HOLD_LEFT, right: HOLD_RIGHT } as const;
+type Hold = keyof typeof HOLDS;
 
-type EffectKey = "sheen" | "glow" | "fog" | "rain" | "surf" | "sparkle";
+type EffectKey = "sheen" | "glow" | "fog" | "rain" | "surf" | "sparkle" | "leaves" | "fireflies" | "stars";
 
 /** Effect sliders (0..1): config key, label, and what it does (shown on hover). */
 const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
@@ -97,6 +103,9 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "rain", label: "Rain", help: "Rain streaks, hidden behind near objects" },
   { key: "surf", label: "Incoming waves", help: "Bands of light roll in over glowing water, far to near" },
   { key: "sparkle", label: "Sparkle", help: "Glints twinkle and drift on glowing water" },
+  { key: "leaves", label: "Falling leaves", help: "Autumn leaves tumble down at three depths, behind near objects" },
+  { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
+  { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
 
 export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
@@ -113,7 +122,9 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
   const [replayToken, setReplayToken] = useState(0);
   /** Stress test: tint stretched pixels, and optionally hold the tilt at full left/right. */
   const [stress, setStress] = useState(false);
-  const [hold, setHold] = useState<"live" | "left" | "right">("live");
+  const [hold, setHold] = useState<Hold>("live");
+  /** Animated effects (glow, fog, rain, surf, sparkle, leaves, fireflies, stars) off: frames that don't depend on time. */
+  const [noFx, setNoFx] = useState(false);
   /** Screen shape the wallpaper is framed for (desktop only: a phone uses its own screen). */
   const [deviceId, setDeviceId] = useState<DeviceId>("9x20");
   const [lockOverlay, setLockOverlay] = useState(false);
@@ -135,6 +146,8 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
   const device = DEVICES.find((d) => d.id === deviceId) ?? DEVICES[0];
 
   // Links can open a pack on a screen shape: /preview?pack=water-wave&screen=9x21&safe=1
+  // Also: tilt=center|left|right holds the tilt, stress=1, lock=1, fx=0 (animated effects off),
+  // clean=1 (no UI: used to render the reference frames for Android).
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const pack = q.get("pack");
@@ -146,12 +159,16 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
       if (q.get("lock") === "1") setLockOverlay(true);
       if (q.get("stress") === "1") setStress(true);
       const tilt = q.get("tilt");
-      if (tilt === "left" || tilt === "right") setHold(tilt);
+      if (tilt === "left" || tilt === "right" || tilt === "center") setHold(tilt);
+      if (q.get("fx") === "0") setNoFx(true);
+      if (q.get("clean") === "1") setCleanView(true);
     });
   }, [packs]);
 
   const active = packs.find((p) => p.id === activeId) ?? packs[0];
-  const config = (active && configs[active.id]) ?? DEFAULT_CONFIG;
+  const stored = active ? configs[active.id] : undefined;
+  // Over the defaults again: state kept from before a key was added (Fast Refresh) lacks it.
+  const config = useMemo(() => ({ ...DEFAULT_CONFIG, ...stored }), [stored]);
   const files = active ? packFiles(active.id) : null;
   const depthSamples = useDepthSamples(files?.depth);
   // Stress test numbers from the depth map (lib/stretch.ts).
@@ -344,11 +361,11 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
           imageUrl={files.image}
           depthUrl={files.depth}
           imageAspect={imageAspect}
-          config={config}
+          config={noFx ? { ...config, glow: 0, fog: 0, rain: 0, surf: 0, sparkle: 0, leaves: 0, fireflies: 0, stars: 0 } : config}
           motion={motion}
           showDepth={showDepth}
           stress={stress}
-          tiltOverride={hold === "left" ? HOLD_LEFT : hold === "right" ? HOLD_RIGHT : null}
+          tiltOverride={HOLDS[hold]}
           replayToken={replayToken}
         />
 
@@ -639,9 +656,9 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
             <Section title="Stress test">
               <Toggle label="Show stretched pixels (red)" checked={stress} onChange={setStress} />
               <div className="mb-2 flex gap-2">
-                {(["live", "left", "right"] as const).map((h) => (
+                {(["live", "center", "left", "right"] as const).map((h) => (
                   <PanelButton key={h} onClick={() => setHold(h)} active={hold === h}>
-                    {h === "live" ? "Live" : h === "left" ? "Full left" : "Full right"}
+                    {{ live: "Live", center: "Centre", left: "Full left", right: "Full right" }[h]}
                   </PanelButton>
                 ))}
               </div>
@@ -684,7 +701,7 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
                   />
                 ))}
               </div>
-              <p className="text-xs text-white/40" title="Glow, fog, rain, waves and sparkle animate all the time, so they use more battery on a phone.">
+              <p className="text-xs text-white/40" title="Glow, fog, rain, waves, sparkle, leaves, fireflies and stars animate all the time, so they use more battery on a phone.">
                 0 = off.
               </p>
             </Section>

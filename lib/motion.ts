@@ -35,6 +35,12 @@ export type WallpaperConfig = {
   surf: number;
   /** Twinkling glints drifting on glowing water. Animates constantly. */
   sparkle: number;
+  /** Autumn leaves tumbling down at three depths, hidden behind near objects. Animates constantly. */
+  leaves: number;
+  /** Glowing dots that wander and blink, brighter in shadow. Animates constantly. */
+  fireflies: number;
+  /** Stars in the dark far sky twinkle, plus a shooting star every 8 s. Animates constantly. */
+  stars: number;
   /** Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off. */
   unlockZoom: number;
   /**
@@ -69,6 +75,9 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   rain: 0,
   surf: 0,
   sparkle: 0,
+  leaves: 0,
+  fireflies: 0,
+  stars: 0,
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,

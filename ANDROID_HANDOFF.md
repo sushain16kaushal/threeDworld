@@ -48,7 +48,8 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
 {
   "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "autoSway": true,
   "vertical": 0.2, "sensitivity": 1.5, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
-  "rain": 0, "surf": 0, "sparkle": 0, "unlockZoom": 0.1,
+  "rain": 0, "surf": 0, "sparkle": 0, "leaves": 0, "fireflies": 0, "stars": 0,
+  "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
 }
@@ -64,7 +65,7 @@ These are the defaults. Merge the file over them.
 | `autoSway` | Slow automatic motion after 2 s without input |
 | `vertical` | Share of the motion used for up/down tilt. Multiplies the y offset before the shader |
 | `sensitivity` | Full effect at `8 / sensitivity` degrees of rotation (section 5) |
-| `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle` | Effect strengths 0–1, straight to `uSheen` … `uSparkle`. 0 = off |
+| `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
 | `unlockZoom` | Extra zoom at appearance, eases out over 0.9 s. Goes to `uUnlock` |
 | `focusX`, `focusY` | Framing: image point (0–1, 0 = left / top) the crop centres on. Goes to `uFocus` (section 6) |
 | `fit` | `"smart"`: never cut the subject off (section 6). `"cover"`: always fill the screen. Goes to `uFit` (1 / 0) |
@@ -113,7 +114,7 @@ void main() { vUv = aPosition * 0.5 + 0.5; gl_Position = vec4(aPosition, 0.0, 1.
 | `uFit` | `1.0` if `fit == "smart"`, else `0.0` |
 | `uSubject` | `(x0, 1 - y1, x1, 1 - y0)` from `subject` |
 | `uTime` | `(SystemClock.elapsedRealtime() / 1000.0) % 1000.0` |
-| `uSheen` … `uSparkle` | the config values |
+| `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies`, `uStars` | the config values. Set all nine every frame: an unset uniform is 0, which hides the effect without an error |
 | `uStress` | always `0.0` (a preview-only debug view) |
 
 ```kotlin
@@ -238,8 +239,8 @@ CPU if you need it (e.g. for a picker thumbnail that shows the real crop).
 
 ## 8. Performance and battery
 
-- **Frame rate:** 30 fps is enough. Render continuously while any of `glow`, `fog`, `rain`, `surf`
-  or `sparkle` is above 0, or while `autoSway` is on (it never stops moving). Otherwise, stop
+- **Frame rate:** 30 fps is enough. Render continuously while any of `glow`, `fog`, `rain`, `surf`,
+  `sparkle`, `leaves`, `fireflies` or `stars` is above 0, or while `autoSway` is on (it never stops moving). Otherwise, stop
   drawing once `|target − offset|` is below ~0.0005 and redraw when the sensor moves it again.
 - **Slow phones:** the shader does a 12-step ray-march per pixel. If a low-end phone drops frames,
   first render at a lower resolution with `holder.setFixedSize(w * 3 / 4, h * 3 / 4)` (the system

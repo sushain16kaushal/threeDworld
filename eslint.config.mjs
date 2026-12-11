@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Copies for the Android developer (npm run android:export)
+    "android-dev/**",
   ]),
 ]);
 

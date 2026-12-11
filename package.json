@@ -9,7 +9,8 @@
     "lint": "eslint",
     "depth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/generate.mjs",
     "check:safe": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-safe-zone.mjs",
-    "prep:outpaint": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/prep-outpaint.mjs"
+    "prep:outpaint": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/prep-outpaint.mjs",
+    "android:export": "node scripts/export-android.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

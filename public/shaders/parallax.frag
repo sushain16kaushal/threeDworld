@@ -26,6 +26,10 @@
 //   uRain       config.json "rain":      rain streaks, hidden behind near objects, 0 = off
 //   uSurf       config.json "surf":      bands of light rolling in over glowing water, far to near, 0 = off
 //   uSparkle    config.json "sparkle":   twinkling glints drifting on glowing water, 0 = off
+//   uLeaves     config.json "leaves":    autumn leaves tumbling down at three depths, hidden behind near objects, 0 = off
+//   uFireflies  config.json "fireflies": glowing dots that wander and blink, brighter in shadow, 0 = off
+//   uStars      config.json "stars":     stars in the dark far sky twinkle, plus a shooting star every 8 s, 0 = off
+//               (leaves, fireflies and stars run only when above 0: the uniform branches skip the work)
 //   uStress     preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
@@ -68,6 +72,9 @@ uniform float uFog;
 uniform float uRain;
 uniform float uSurf;
 uniform float uSparkle;
+uniform float uLeaves;
+uniform float uFireflies;
+uniform float uStars;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -105,6 +112,58 @@ float streaks(vec2 p, float columns, float speed, float seed) {
   float line = 1.0 - smoothstep(0.0, 0.12, abs(x - 0.5)); // thin vertical line
   float drop = smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.08, 0.3, y)); // short streak
   return step(r, 0.45) * line * drop;
+}
+
+// Image UV is about 1.8x taller than wide on screen (the images are 9:16 to 1:2). The particle
+// effects scale v by this so leaves and fireflies come out the right shape, not squashed.
+const float TALL = 1.8;
+
+vec2 rotate(vec2 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+// One layer of falling leaves: at most one leaf per grid cell, swaying, spinning and tumbling
+// (it turns edge-on and back) as the grid scrolls down. Returns the leaf colour and its alpha.
+// A leaf never reaches past its cell, so no neighbour cells need checking.
+vec4 leafLayer(vec2 p, float cells, float speed, float density, float seed) {
+  vec2 q = vec2(p.x, p.y * TALL) * cells;
+  q.y += uTime * speed; // v runs bottom-up: the pattern moves down
+  vec2 cell = floor(q);
+  float r = hash(cell + seed);
+  if (r > density) return vec4(0.0);
+  float r2 = hash(cell + seed + 17.0);
+  vec2 f = fract(q) - 0.5;
+  f.x -= 0.22 * sin(uTime * (0.9 + r2) + r * 30.0) + (r2 - 0.5) * 0.2; // sway, and jitter so the grid doesn't show
+  f.y -= (r / density - 0.5) * 0.16;
+  f = rotate(f, uTime * (0.6 + r2) * sign(r2 - 0.5) + r * 20.0);
+  float flip = abs(cos(uTime * (1.2 + 2.0 * r2) + r * 9.0));
+  const float LEN = 0.16;
+  float t = clamp(f.y / LEN, -1.0, 1.0);
+  float edge = 0.075 * (0.25 + 0.75 * flip) * (1.0 - t * t); // half-width: pointed at both ends
+  float alpha = (1.0 - smoothstep(edge * 0.7, edge, abs(f.x))) * (1.0 - smoothstep(0.9, 1.0, abs(f.y) / LEN));
+  vec3 c = mix(vec3(0.80, 0.18, 0.05), vec3(0.98, 0.55, 0.10), hash(cell + seed + 5.0)); // red to orange
+  c = mix(c, vec3(0.95, 0.78, 0.25), step(0.8, hash(cell + seed + 9.0)));             // some yellow
+  c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.012, abs(f.x)));                           // darker midrib
+  c *= 0.55 + 0.45 * flip; // the face catches the light, the edge doesn't
+  return vec4(c, alpha);
+}
+
+// One layer of fireflies: a soft glowing dot wandering in some grid cells, blinking on and off,
+// the whole swarm drifting slowly up. Returns brightness.
+float fireflyLayer(vec2 p, float cells, float seed) {
+  vec2 q = vec2(p.x, p.y * TALL) * cells;
+  q.y -= uTime * 0.05;
+  vec2 cell = floor(q);
+  float r = hash(cell + seed);
+  if (r > 0.35) return 0.0;
+  float r2 = hash(cell + seed + 7.0);
+  vec2 pos = 0.5 + 0.28 * vec2(sin(uTime * (0.35 + 0.3 * r2) + r * 40.0), sin(uTime * (0.28 + 0.25 * r) + r2 * 30.0));
+  vec2 d = fract(q) - pos;
+  float d2 = dot(d, d);
+  float blink = smoothstep(0.2, 0.9, sin(uTime * (0.7 + 0.8 * r2) + r * 60.0));
+  return (exp(-d2 * 900.0) + 0.35 * exp(-d2 * 80.0)) * blink;
 }
 
 // Mirror UVs at the image edges (valid for -1..2).
@@ -227,6 +286,58 @@ void main() {
   float rain = streaks(rainFar, 70.0, 1.6, 1.0) * 0.6 * (1.0 - smoothstep(0.3, 0.4, depth))
              + streaks(rainNear, 40.0, 2.2, 2.0) * (1.0 - smoothstep(0.55, 0.65, depth));
   color += vec3(0.75, 0.85, 1.0) * rain * uRain * 0.45;
+
+  // ---- Leaves: three layers at different depths, each hidden where the scene is nearer ----
+  // (the front layer passes in front of everything, so it's sparse)
+  if (uLeaves > 0.0) {
+    float light = 0.65 + 0.5 * luma; // follow the scene's brightness
+    vec4 leaf = leafLayer(base + k * (0.3 - FOCUS), 11.0, 1.0, 0.4, 3.0);
+    color = mix(color, leaf.rgb * light, leaf.a * (1.0 - smoothstep(0.25, 0.35, depth)) * uLeaves * 0.8);
+    leaf = leafLayer(base + k * (0.6 - FOCUS), 7.0, 0.9, 0.35, 5.0);
+    color = mix(color, leaf.rgb * light, leaf.a * (1.0 - smoothstep(0.55, 0.65, depth)) * uLeaves);
+    leaf = leafLayer(base + k * (0.95 - FOCUS), 4.0, 0.75, 0.15, 7.0);
+    color = mix(color, leaf.rgb * light, leaf.a * uLeaves);
+  }
+
+  // ---- Fireflies: two layers, hidden behind nearer objects and kept off the open sky
+  // (they'd look like stars there), brighter where the scene is dark ----
+  if (uFireflies > 0.0) {
+    float ff = fireflyLayer(base + k * (0.4 - FOCUS), 7.0, 11.0) * 0.7 * (1.0 - smoothstep(0.35, 0.45, depth))
+             + fireflyLayer(base + k * (0.75 - FOCUS), 4.0, 23.0) * (1.0 - smoothstep(0.7, 0.8, depth));
+    ff *= smoothstep(0.02, 0.08, depth);
+    color += vec3(1.0, 0.85, 0.35) * ff * (1.8 - luma) * uFireflies;
+  }
+
+  // ---- Stars: in the dark far sky only (depth ~0), so never on the land or near objects ----
+  if (uStars > 0.0) {
+    float sky = 1.0 - smoothstep(0.06, 0.15, depth);
+    // Twinkle: pixels much brighter than the area around them (uBlur is that average) are stars.
+    float around = dot(texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+    float star = smoothstep(0.1, 0.35, luma - around) * sky;
+    float starSeed = hash(floor(uv * 150.0));
+    color *= 1.0 + star * sin(uTime * (1.5 + 3.0 * starSeed) + starSeed * 50.0) * 0.6 * uStars;
+
+    // Shooting star: every PERIOD seconds, a streak crosses the upper sky in DURATION seconds,
+    // at a random place and direction, on the farthest layer.
+    const float PERIOD = 8.0;
+    const float DURATION = 0.8;
+    float slot = floor(uTime / PERIOD);
+    float tIn = uTime - slot * PERIOD;
+    if (tIn < DURATION) {
+      float prog = tIn / DURATION;
+      vec2 p = base + k * (0.0 - FOCUS);
+      p.y *= TALL;
+      vec2 dir = normalize(vec2(sign(hash(vec2(slot, 1.3)) - 0.5), -0.55));
+      vec2 start = vec2(0.25 + 0.5 * hash(vec2(slot, 3.1)), (0.62 + 0.3 * hash(vec2(slot, 7.7))) * TALL) - dir * 0.15;
+      vec2 rel = p - (start + dir * 0.55 * prog); // from the head
+      float behind = -dot(rel, dir);
+      float across = dot(rel, vec2(-dir.y, dir.x));
+      float trail = 0.18 * min(prog * 3.0, 1.0);
+      float streak = step(-0.003, behind) * (1.0 - smoothstep(0.0, trail, behind)) * exp(-across * across / 0.0000045);
+      float head = exp(-dot(rel, rel) / 0.00002);
+      color += vec3(0.85, 0.9, 1.0) * (streak + head) * sin(3.14159 * prog) * sky * uStars * 1.2;
+    }
+  }
 
   // ---- Sheen: a diagonal band of light across near objects that slides with the tilt ----
   float near = smoothstep(0.45, 0.85, depth);

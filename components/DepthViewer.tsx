@@ -151,6 +151,9 @@ export default function DepthViewer({
       uRain: { value: 0 },
       uSurf: { value: 0 },
       uSparkle: { value: 0 },
+      uLeaves: { value: 0 },
+      uFireflies: { value: 0 },
+      uStars: { value: 0 },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -216,6 +219,9 @@ export default function DepthViewer({
       uniforms.uRain.value = cfg.rain * fx;
       uniforms.uSurf.value = cfg.surf * fx;
       uniforms.uSparkle.value = cfg.sparkle * fx;
+      uniforms.uLeaves.value = cfg.leaves * fx;
+      uniforms.uFireflies.value = cfg.fireflies * fx;
+      uniforms.uStars.value = cfg.stars * fx;
       uniforms.uStress.value = stressRef.current ? 1 : 0;
 
       renderer.render(scene, camera);

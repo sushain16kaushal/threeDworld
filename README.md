@@ -114,7 +114,8 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 {
   "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "autoSway": true,
   "vertical": 0.2, "sensitivity": 1.5, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
-  "rain": 0, "surf": 0, "sparkle": 0, "unlockZoom": 0.1,
+  "rain": 0, "surf": 0, "sparkle": 0, "leaves": 0, "fireflies": 0, "stars": 0,
+  "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
 }
@@ -134,6 +135,9 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `rain`      | Rain streaks at mid and far depth, hidden behind near objects. 0 = off. **Animates constantly.**                                                          |
 | `surf`      | Bands of light rolling in over glowing blue/cyan water, from far to near along the depth map. 0 = off. **Animates constantly.**                           |
 | `sparkle`   | Glints twinkling and drifting on glowing blue/cyan water. 0 = off. **Animates constantly.**                                                               |
+| `leaves`    | Autumn leaves tumbling down at three depths, hidden behind near objects (the front layer passes in front of everything). 0 = off. **Animates constantly.** |
+| `fireflies` | Glowing dots that wander and blink at two depths, brighter in shadow, never over the open sky. 0 = off. **Animates constantly.**                         |
+| `stars`     | Stars in the dark far sky (depth ≈ 0) twinkle, and a shooting star crosses the upper sky every 8 s. 0 = off. **Animates constantly.**                    |
 | `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s. 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
 | `focusX`, `focusY` | Framing: the image point (0–1, 0 = left / top) the crop is centred on when the screen's aspect differs from the image's. 0.5 = centre. The shader stops the crop early if the tilt would run off the image edge. Pass to the shader as `uFocus = (focusX, 1 − focusY)`. |
 | `fit` | `"smart"`: the subject is never cut off; zooms out with a blurred fill when needed, otherwise the same as cover. `"cover"`: always fill the screen. Shader: `uFit` = 1 / 0. |
@@ -141,11 +145,13 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 
 Missing keys fall back to the defaults above, so older config files still work.
 
-**Battery:** with `glow`, `fog`, `rain`, `surf` and `sparkle` at 0, the image only changes while the offset is moving (tilt, or auto-sway when it's on), so Android can skip frames once the offset has settled. With any of them on, it has to draw every frame. 30 fps is plenty for them.
+**Battery:** with `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies` and `stars` at 0, the image only changes while the offset is moving (tilt, or auto-sway when it's on), so Android can skip frames once the offset has settled. With any of them on, it has to draw every frame. 30 fps is plenty for them.
 
 ## Porting to Android (OpenGL ES)
 
 **Building the app with a coding assistant?** Give it [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md) (e.g. as `CLAUDE.md` in the Android repo). It has everything below in one self-contained file, plus the rules and a "done when" checklist.
+
+**To hand everything over:** `npm run android:export` writes `android-dev/`, to share as a zip: `CLAUDE.md` (a note on the package, then the handoff), `assets/` (shader and packs, ready for `app/src/main/assets/`) and `reference/` (the web code to port from, plus `frames/`). The frames are the preview's own renders of every pack at 1080 × 2400, at rest and at full left/right tilt with the animated effects off, and once with effects, so the Android side has a correct answer to compare with. Rendering them builds the app and uses headless Chrome or Edge (`CHROME_PATH` if it isn't found) and takes a few minutes; `-- --no-frames` skips them. Run it again after any change to the shader, packs or handoff.
 
 To make the Android wallpaper look the same as the preview:
 
@@ -170,7 +176,7 @@ To make the Android wallpaper look the same as the preview:
    - **Offset:** `offset = rot / range`, so `range` degrees of rotation give full movement. Then `offset.y *= vertical`.
    - **Re-centering:** every frame, `rot *= exp(−dt/5)`, so the wallpaper drifts back to centre within a few seconds of holding the phone still.
    - **Activity:** rotation faster than 4°/s counts as input and pauses auto-sway.
-   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf` and `uSparkle` from the config. Unlock zoom: `uUnlock = 1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s))`, where t is the time since the wallpaper became visible, and `uZoom = zoom`.
+   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies` and `uStars` from the config. Unlock zoom: `uUnlock = 1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s))`, where t is the time since the wallpaper became visible, and `uZoom = zoom`.
    - **Parallax** is a 12-step ray-march through the depth map (see the shader). If it's slow on low-end phones, lower `STEPS` to 8.
    - **Fallback:** on phones without a gyroscope, the web uses absolute tilt angles instead. See `setOrientation` in `lib/motion.ts`.
    - **Smoothing:** `a = 1 − (1 − smoothing)^(dt·60)`, then `offset += (target − offset) · a` every frame. This doesn't depend on the frame rate.

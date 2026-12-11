@@ -32,6 +32,9 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `rain` | `0` | 0 – 1 | Rain streaks, hidden behind near objects |
 | `surf` | `0` | 0 – 1 | Bands of light rolling in over glowing water, from far to near |
 | `sparkle` | `0` | 0 – 1 | Twinkling glints drifting on glowing water |
+| `leaves` | `0` | 0 – 1 | Autumn leaves tumbling down at three depths, hidden behind near objects |
+| `fireflies` | `0` | 0 – 1 | Glowing dots that wander and blink, brighter in shadow, not over the open sky |
+| `stars` | `0` | 0 – 1 | Stars in the dark far sky twinkle, plus a shooting star every 8 s |
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
@@ -62,19 +65,24 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 
 ## 2. Quick comparison (all wallpapers)
 
-| Wallpaper | movement | zoom | smoothing | vertical | sensitivity | autoSway | sheen | glow | fog | rain | surf | sparkle | unlockZoom |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| *Default* | 0.07 | 1.09 | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Cybercity Hovercar | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Cybercity Overlook | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Cybercity Skyline | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Cybercity Street | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Cybercity Window | **0.04** | **1.052** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0.1 |
-| Water Droplet | **0.05** | **1.063** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0.1 |
-| Water Raindrops | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0.1 |
-| Water Shoreline | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0.1 |
-| Water Splash | **0.09** | **1.109** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.4** | 0.1 |
-| Water Wave | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0.1 |
+| Wallpaper | movement | zoom | smoothing | vertical | sensitivity | autoSway | sheen | glow | fog | rain | surf | sparkle | leaves | fireflies | stars | unlockZoom |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| *Default* | 0.07 | 1.09 | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Cybercity Hovercar | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Cybercity Overlook | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Cybercity Skyline | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Cybercity Street | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Cybercity Window | **0.04** | **1.052** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Nature Arch | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | **0.15** | 0 | 0 | 0 | 0 | 0 | **1** | 0.1 |
+| Nature Fox | **0.095** | **1.115** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | **0.8** | 0 | 0 | 0.1 |
+| Nature Lotus | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | **0.2** | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
+| Nature Oak | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | 0 | **0.5** | 0 | 0.1 |
+| Nature Stag | **0.085** | **1.103** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | 0 | **1** | 0 | 0.1 |
+| Water Droplet | **0.05** | **1.063** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0 | 0 | 0 | 0.1 |
+| Water Raindrops | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0 | 0 | 0 | 0.1 |
+| Water Shoreline | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0 | 0 | 0 | 0.1 |
+| Water Splash | **0.09** | **1.109** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.4** | 0 | 0 | 0 | 0.1 |
+| Water Wave | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0 | 0 | 0 | 0.1 |
 
 
 ### Framing per wallpaper
@@ -86,6 +94,11 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | cybercity-skyline | cover | `[0, 0, 1, 0.839]` |
 | cybercity-street | smart | `[0, 0, 0.558, 0.887]` |
 | cybercity-window | smart | `[0.134, 0.11, 0.18, 0.309]` |
+| nature-arch | smart | `[0.08, 0.22, 0.92, 0.69]` |
+| nature-fox | smart | `[0.15, 0.22, 0.75, 0.64]` |
+| nature-lotus | smart | `[0.03, 0.27, 0.97, 0.6]` |
+| nature-oak | smart | `[0.03, 0.21, 0.97, 0.67]` |
+| nature-stag | smart | `[0.17, 0.2, 0.88, 0.75]` |
 | water-droplet | smart | `[0, 0.191, 0.834, 1]` |
 | water-raindrops | cover | `[0, 0, 1, 1]` |
 | water-shoreline | smart | `[0, 0.747, 0.398, 0.854]` |
@@ -105,7 +118,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.457, 0.978, 1]` |
 
@@ -116,7 +129,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.219, 0.409, 0.483, 0.809]` |
 
@@ -127,7 +140,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.045`** · **zoom `1.058`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · subject `[0, 0, 1, 0.839]` |
 
@@ -138,7 +151,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.045`** · **zoom `1.058`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0, 0.558, 0.887]` |
 
@@ -149,9 +162,66 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.04`** · **zoom `1.052`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.134, 0.11, 0.18, 0.309]` |
+
+### Nature pack
+
+#### Nature Arch
+`nature-arch` · 887 × 1774 · changed: zoom, glow, fog, stars
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
+| Static effect | sheen `0.5` |
+| Animated effects | **glow `0`** · **fog `0.15`** · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · **stars `1`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.08, 0.22, 0.92, 0.69]` |
+
+#### Nature Fox
+`nature-fox` · 887 × 1774 · changed: movement, zoom, glow, leaves
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.095`** · **zoom `1.115`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
+| Static effect | sheen `0.5` |
+| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · **leaves `0.8`** · fireflies `0` · stars `0` |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.15, 0.22, 0.75, 0.64]` |
+
+#### Nature Lotus
+`nature-lotus` · 887 × 1774 · changed: zoom, glow, fog
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
+| Static effect | sheen `0.5` |
+| Animated effects | **glow `0`** · **fog `0.2`** · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.03, 0.27, 0.97, 0.6]` |
+
+#### Nature Oak
+`nature-oak` · 887 × 1774 · changed: zoom, glow, fireflies
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
+| Static effect | sheen `0.5` |
+| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · **fireflies `0.5`** · stars `0` |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.03, 0.21, 0.97, 0.67]` |
+
+#### Nature Stag
+`nature-stag` · 887 × 1774 · changed: movement, zoom, glow, fireflies
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.085`** · **zoom `1.103`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
+| Static effect | sheen `0.5` |
+| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · **fireflies `1`** · stars `0` |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.17, 0.2, 0.88, 0.75]` |
 
 ### Water pack
 
@@ -162,7 +232,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.05`** · **zoom `1.063`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.191, 0.834, 1]` |
 
@@ -173,7 +243,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · subject `[0, 0, 1, 1]` |
 
@@ -184,7 +254,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.747, 0.398, 0.854]` |
 
@@ -195,7 +265,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.4`** |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.4`** · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.155, 0.484, 0.85, 0.699]` |
 
@@ -206,7 +276,7 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|
 | Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
 | Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** |
+| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.098, 0.398, 0.821]` |
 
