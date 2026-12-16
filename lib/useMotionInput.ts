@@ -33,13 +33,17 @@ export function useMotionInput(motion: MotionController) {
     };
 
     // Main input: gyroscope rotation speed. Smooth at any holding angle.
+    // rotationRate's names don't follow its old spec text (alpha = Z, beta = X, gamma = Y).
+    // Chrome on Android and Safari on iOS send alpha = X axis (tilting up/down),
+    // beta = Y axis (tilting left/right), gamma = Z axis (turning like a steering wheel).
+    // Reading beta/gamma made left/right tilt move the wallpaper up/down.
     let lastStamp: number | null = null;
     window.addEventListener("devicemotion", (e) => {
       const rate = e.rotationRate;
-      if (rate?.beta == null || rate.gamma == null) return; // no gyroscope, or a desktop's empty event
+      if (rate?.alpha == null || rate.beta == null) return; // no gyroscope, or a desktop's empty event
       const dt = lastStamp === null ? 1 / 60 : Math.min(Math.max((e.timeStamp - lastStamp) / 1000, 0), 0.1);
       lastStamp = e.timeStamp;
-      motion.setRotationRate(rate.beta, rate.gamma, dt, performance.now());
+      motion.setRotationRate(rate.alpha, rate.beta, dt, performance.now());
       markSeen();
     });
 
