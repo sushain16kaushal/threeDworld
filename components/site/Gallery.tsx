@@ -43,6 +43,9 @@ const tiltOff = (e: React.PointerEvent<HTMLElement>) => {
   el.style.setProperty("--glare", "0");
 };
 
+/** How many wallpapers "All" shows before "Show all": fills whole rows at 2, 3 and 4 columns. */
+const INITIAL_COUNT = 12;
+
 /** lg and up: the live phone sits next to the grid. Below: tapping opens a full-screen preview. */
 const wideQuery = "(min-width: 1024px)";
 const useIsWide = () =>
@@ -60,6 +63,10 @@ export default function Gallery({ wallpapers }: { wallpapers: SiteWallpaper[] })
   const categories = useMemo(() => [...new Set(wallpapers.map((w) => w.category))], [wallpapers]);
   const [category, setCategory] = useState<string | null>(null);
   const shown = category ? wallpapers.filter((w) => w.category === category) : wallpapers;
+  /** "All" starts with the first INITIAL_COUNT; a collection always shows everything. */
+  const [showAll, setShowAll] = useState(false);
+  const limited = !category && !showAll && shown.length > INITIAL_COUNT;
+  const visible = limited ? shown.slice(0, INITIAL_COUNT) : shown;
   const [activeId, setActiveId] = useState(wallpapers[0]?.id);
   const active = wallpapers.find((w) => w.id === activeId) ?? wallpapers[0];
   const isWide = useIsWide();
@@ -104,7 +111,7 @@ export default function Gallery({ wallpapers }: { wallpapers: SiteWallpaper[] })
         )}
 
         <ul className="grid grid-cols-2 gap-[clamp(0.75rem,1.4vw,1.5rem)] sm:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5">
-          {shown.map((w) => (
+          {visible.map((w) => (
             <li key={w.id} className="[perspective:900px]">
               <button
                 onClick={() => pick(w.id)}
@@ -138,6 +145,16 @@ export default function Gallery({ wallpapers }: { wallpapers: SiteWallpaper[] })
               </button>
             </li>
           ))}
+          {limited && (
+            <li className="col-span-full flex justify-center pt-[clamp(0.5rem,1.5vw,1.5rem)]">
+              <button
+                onClick={() => setShowAll(true)}
+                className="min-h-11 rounded-full bg-white/5 px-6 text-fluid-base font-semibold text-copy ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-aura-cyan"
+              >
+                Show all {shown.length} wallpapers
+              </button>
+            </li>
+          )}
         </ul>
       </div>
 
