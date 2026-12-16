@@ -10,9 +10,15 @@
     "depth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/generate.mjs",
     "check:safe": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-safe-zone.mjs",
     "prep:outpaint": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/prep-outpaint.mjs",
-    "android:export": "node scripts/export-android.mjs"
+    "android:export": "node scripts/export-android.mjs",
+    "db:migrate": "node --env-file=.env scripts/site/db-migrate.mjs",
+    "admin:user": "node --env-file=.env scripts/site/admin-user.mjs",
+    "packs:upload": "node --env-file=.env scripts/site/upload-packs.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.3.1",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -27,6 +33,7 @@
     "@types/three": "^0.187.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "postgres": "^4.3.0",
     "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5"

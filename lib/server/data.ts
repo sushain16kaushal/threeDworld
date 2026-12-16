@@ -1,0 +1,147 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { sql } from "@/lib/server/db";
+import { withDefaults, type PublicSiteData, type SiteSettings, type SiteWallpaper } from "@/lib/site";
+import type { WallpaperConfig } from "@/lib/motion";
+
+/** Cache tag of everything the landing page shows. Admin changes expire it. */
+export const SITE_TAG = "site";
+
+type WallpaperRow = SiteWallpaper & {
+  imageFileId: string | null;
+  depthFileId: string | null;
+  thumbFileId: string | null;
+};
+
+const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
+  id: r.id,
+  title: r.title,
+  category: r.category,
+  width: r.width,
+  height: r.height,
+  imageUrl: r.imageUrl,
+  depthUrl: r.depthUrl,
+  thumbUrl: r.thumbUrl,
+  config: withDefaults(r.config),
+  published: r.published,
+  featured: r.featured,
+  sortOrder: r.sortOrder,
+});
+
+async function readSettings(): Promise<SiteSettings> {
+  const [row] = await sql<SiteSettings[]>`select apk_url, apk_version, apk_size from site_settings where id = 1`;
+  return row ?? { apkUrl: null, apkVersion: null, apkSize: null };
+}
+
+/**
+ * Published wallpapers + settings for the landing page. Cached until an admin change
+ * (revalidateTag(SITE_TAG)), so visitors never wait on the database.
+ */
+export async function getPublicSiteData(): Promise<PublicSiteData> {
+  "use cache";
+  cacheTag(SITE_TAG);
+  try {
+    const rows = await sql<WallpaperRow[]>`
+      select * from wallpapers where published order by sort_order, created_at`;
+    const settings = await readSettings();
+    cacheLife("max");
+    return { wallpapers: rows.map(toWallpaper), settings };
+  } catch (e) {
+    // Keep the page up (empty gallery) if the database is unreachable during a build.
+    // "minutes", not "seconds": a short-lived entry can't be part of the prerendered page and
+    // would fail the build. This still retries within minutes.
+    console.error("getPublicSiteData:", e);
+    cacheLife("minutes");
+    return { wallpapers: [], settings: { apkUrl: null, apkVersion: null, apkSize: null } };
+  }
+}
+
+// ---------- Admin (callers check currentAdmin() first) ----------
+
+export async function listAllWallpapers() {
+  const rows = await sql<WallpaperRow[]>`select * from wallpapers order by sort_order, created_at`;
+  return rows.map(toWallpaper);
+}
+
+export async function getWallpaperRow(id: string) {
+  const [row] = await sql<WallpaperRow[]>`select * from wallpapers where id = ${id}`;
+  return row ?? null;
+}
+
+export const getSettings = readSettings;
+
+export type NewWallpaper = {
+  id: string;
+  title: string;
+  category: string;
+  width: number;
+  height: number;
+  imageUrl: string;
+  depthUrl: string;
+  thumbUrl: string;
+  imageFileId: string;
+  depthFileId: string;
+  thumbFileId: string;
+  config: WallpaperConfig;
+  published: boolean;
+};
+
+export async function insertWallpaper(w: NewWallpaper) {
+  const [{ next }] = await sql<{ next: number }[]>`select coalesce(max(sort_order), -1) + 1 as next from wallpapers`;
+  await sql`insert into wallpapers ${sql({ ...w, config: sql.json(w.config), sortOrder: next })}`;
+}
+
+export type WallpaperPatch = Partial<{
+  title: string;
+  category: string;
+  config: WallpaperConfig;
+  published: boolean;
+}>;
+
+export async function updateWallpaper(id: string, patch: WallpaperPatch) {
+  const values: Record<string, unknown> = { ...patch };
+  if (patch.config) values.config = sql.json(patch.config);
+  const keys = Object.keys(values);
+  if (!keys.length) return;
+  await sql`update wallpapers set ${sql(values, keys)}, updated_at = now() where id = ${id}`;
+}
+
+/** Makes this wallpaper the hero one (only one can be). It is also published. */
+export async function setFeatured(id: string) {
+  await sql.begin(async (tx) => {
+    await tx`update wallpapers set featured = false where featured and id <> ${id}`;
+    await tx`update wallpapers set featured = true, published = true, updated_at = now() where id = ${id}`;
+  });
+}
+
+/** Saves a new order: ids from first to last. */
+export async function reorderWallpapers(ids: string[]) {
+  await sql.begin(async (tx) => {
+    for (const [i, id] of ids.entries()) await tx`update wallpapers set sort_order = ${i} where id = ${id}`;
+  });
+}
+
+export async function deleteWallpaperRow(id: string) {
+  await sql`delete from wallpapers where id = ${id}`;
+}
+
+export async function updateSettings(s: SiteSettings) {
+  await sql`
+    update site_settings set apk_url = ${s.apkUrl}, apk_version = ${s.apkVersion},
+      apk_size = ${s.apkSize}, updated_at = now()
+    where id = 1`;
+}
+
+export async function findAdmin(email: string) {
+  const [row] = await sql<{ id: string; email: string; passwordHash: string }[]>`
+    select id, email, password_hash from admin_users where email = ${email.toLowerCase()}`;
+  return row ?? null;
+}
+
+export async function touchAdminLogin(id: string) {
+  await sql`update admin_users set last_login_at = now() where id = ${id}`;
+}
+
+export async function setAdminPasswordHash(email: string, hash: string) {
+  await sql`update admin_users set password_hash = ${hash} where email = ${email.toLowerCase()}`;
+}

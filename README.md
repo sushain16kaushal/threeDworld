@@ -6,7 +6,7 @@
 - **Web preview**: `/preview`. A three.js page that shows the parallax effect with mouse, gyroscope or auto-sway, plus sliders to tune and export `config.json`.
 - **The shared shader**: `public/shaders/parallax.frag`. The same GLSL file runs on the web and in the Android live wallpaper.
 
-It's a Next.js app, so the store and dashboard can be added later as more pages.
+- **Website + admin dashboard** (Auradepth): `/` and `/admin`, with Supabase and ImageKit. See [WEBSITE.md](WEBSITE.md).
 
 ## Quick start
 

@@ -1,0 +1,91 @@
+import { DEFAULT_CONFIG, type WallpaperConfig } from "@/lib/motion";
+
+/** A wallpaper as the website uses it (a row of the `wallpapers` table). Safe for the browser. */
+export type SiteWallpaper = {
+  id: string;
+  title: string;
+  category: string;
+  width: number;
+  height: number;
+  imageUrl: string;
+  depthUrl: string;
+  thumbUrl: string;
+  config: WallpaperConfig;
+  published: boolean;
+  featured: boolean;
+  sortOrder: number;
+};
+
+export type SiteSettings = {
+  apkUrl: string | null;
+  apkVersion: string | null;
+  apkSize: string | null;
+};
+
+/** What the landing page needs, in one cached read. */
+export type PublicSiteData = { wallpapers: SiteWallpaper[]; settings: SiteSettings };
+
+/** Fills keys a stored config may lack (added after it was saved). */
+export const withDefaults = (config: Partial<WallpaperConfig> | null | undefined): WallpaperConfig => ({
+  ...DEFAULT_CONFIG,
+  ...config,
+});
+
+const CATEGORY_LABELS: Record<string, string> = { cybercity: "Cybercity", water: "Water", nature: "Nature" };
+export const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c.charAt(0).toUpperCase() + c.slice(1);
+
+const isImageKit = (url: string) => url.startsWith("https://ik.imagekit.io/") || url.includes(".imagekit.io/");
+
+/**
+ * The exact uploaded file. Without this ImageKit re-encodes images for the browser, and a
+ * lossy depth map breaks the parallax (seen: a 230 KB depth.png served as a 14 KB webp).
+ */
+export const originalUrl = (url: string) => (isImageKit(url) ? `${url}?tr=orig-true` : url);
+
+/** A resized copy for thumbnails (ImageKit only; other URLs pass through). */
+export const resizedUrl = (url: string, width: number) => (isImageKit(url) ? `${url}?tr=w-${width}` : url);
+
+// ---------- Public previews: low resolution + watermark ----------
+// The public site never loads the full-quality files (only the admin editor does, with
+// originalUrl). ImageKit burns the watermark into the pixels, so a file saved from the
+// browser's network tab carries it too, not just a screenshot.
+
+/** Width of the live previews' image and depth map: sharp in a phone frame, not print-worthy. */
+export const PREVIEW_WIDTH = 720;
+
+/**
+ * "Auradepth" twice, sized to the image width: small and clear at the top center (the phone
+ * crops the sides, never the top), and large and faint across the middle so cropping the top
+ * off doesn't remove it.
+ */
+const watermark = (width: number) => {
+  const small = Math.round(width * 0.042);
+  const big = Math.round(width * 0.117);
+  const top = Math.round(width * 0.15); // clear of the punch-hole camera in the phone frame
+  return (
+    `l-text,i-Auradepth,fs-${small},co-FFFFFF,al-5,tg-b,pa-${top}_0_0_0,lfo-top,l-end` +
+    `:l-text,i-Auradepth,fs-${big},co-FFFFFF,al-3,tg-b,lfo-center,l-end`
+  );
+};
+
+/** The wallpaper image for public pages: resized, compressed and watermarked. */
+export const previewImageUrl = (url: string, width = PREVIEW_WIDTH) =>
+  isImageKit(url) ? `${url}?tr=w-${width},q-78:${watermark(width)}` : url;
+
+/**
+ * The depth map for public pages: resized, but still a lossless 8-bit PNG. Without lo-true
+ * ImageKit squeezes it into a palette (seen: 19 grey levels), which makes the parallax step.
+ */
+export const previewDepthUrl = (url: string, width = PREVIEW_WIDTH) =>
+  isImageKit(url) ? `${url}?tr=w-${width},f-png,lo-true` : url;
+
+/** id from a title: "Neon Street 2" → "neon-street-2". */
+export const slugify = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;

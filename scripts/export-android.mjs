@@ -146,6 +146,7 @@ async function renderFrames() {
     shell: process.platform === "win32",
     detached: process.platform !== "win32",
     stdio: "ignore",
+    env: { ...process.env, PREVIEW_PUBLIC: "1" }, // /preview is admin-only otherwise (proxy.ts)
   });
   const tmp = await mkdtemp(path.join(os.tmpdir(), "android-frames-"));
   try {

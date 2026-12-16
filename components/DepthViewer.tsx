@@ -34,6 +34,8 @@ type Props = {
   stress?: boolean;
   /** Hold the tilt here (each axis -1..1, before `vertical`) instead of following the input. */
   tiltOverride?: { x: number; y: number } | null;
+  /** Stop drawing (e.g. while scrolled off screen) to save battery. */
+  paused?: boolean;
   /** Position + size of the viewer, e.g. "absolute inset-0". Default: "relative". */
   className?: string;
 };
@@ -83,6 +85,7 @@ export default function DepthViewer({
   replayToken = 0,
   stress = false,
   tiltOverride = null,
+  paused = false,
   className,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,7 @@ export default function DepthViewer({
   const showDepthRef = useRef(showDepth);
   const stressRef = useRef(stress);
   const tiltOverrideRef = useRef(tiltOverride);
+  const pausedRef = useRef(paused);
   const texturesRef = useRef<Textures | null>(null);
   /** When the wallpaper last appeared (performance.now()), for the unlock-zoom animation. */
   const shownAtRef = useRef(0);
@@ -109,7 +113,8 @@ export default function DepthViewer({
     showDepthRef.current = showDepth;
     stressRef.current = stress;
     tiltOverrideRef.current = tiltOverride;
-  }, [config, showDepth, stress, tiltOverride]);
+    pausedRef.current = paused;
+  }, [config, showDepth, stress, tiltOverride, paused]);
 
   // ---- WebGL setup: once per mount ----
   useEffect(() => {
@@ -185,6 +190,7 @@ export default function DepthViewer({
       frame = requestAnimationFrame(tick);
       const dt = Math.min((now - last) / 1000, 0.1); // cap: no jump after a background tab
       last = now;
+      if (pausedRef.current) return;
 
       const cfg = configRef.current;
       const live = motion.update(dt, now, cfg);
@@ -267,7 +273,8 @@ export default function DepthViewer({
         old?.depth.dispose();
         setLoaded({ url: imageUrl });
       })
-      .catch(() => {
+      .catch((e) => {
+        console.error("DepthViewer: could not load", imageUrl, e);
         if (!cancelled) setLoaded({ url: imageUrl, error: "Could not load this wallpaper." });
       });
 

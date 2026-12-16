@@ -1,23 +1,141 @@
 @import "tailwindcss";
 
-/* The site is dark-only: wallpapers read best on black. */
+/* Auradepth: deep navy with the logo's cyan → blue → violet → magenta neon. Dark-only. */
 :root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --background: #07071d;
+  --foreground: #eef0ff;
   color-scheme: dark; /* dark native scrollbars, form controls */
+  /* Sticky navbar height: the hero, anchors and sticky panels all offset by this */
+  --nav-h: clamp(64px, 5vw, 88px);
 }
+
+/* Laptops/desktops with a short viewport (e.g. 1366×768 minus browser bars) */
+@custom-variant short (@media (width >= 64rem) and (height < 42rem));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display);
+}
+
+@theme {
+  /* RESPONSIVE_GUIDELINES.md: widescreen breakpoints */
+  --breakpoint-3xl: 120rem; /* 1920px */
+  --breakpoint-4xl: 160rem; /* 2560px */
+
+  --color-ink-950: #05051a;
+  --color-ink-900: #0a0a2a;
+  --color-ink-800: #11103a;
+  --color-ink-700: #1b1952;
+  --color-aura-cyan: #38c8ff;
+  --color-aura-blue: #3b6bff;
+  --color-aura-violet: #8b5cf6;
+  --color-aura-magenta: #e04ef0;
+  /* Body copy on navy: bright enough for 4.5:1 and more */
+  --color-copy: #d9dcf5;
+  --color-copy-muted: #b3b7da;
+
+  /* Fluid type scale, mobile → widescreen */
+  --text-fluid-sm: clamp(0.9rem, 0.86rem + 0.15vw, 1.05rem);
+  --text-fluid-base: clamp(1rem, 0.95rem + 0.25vw, 1.25rem);
+  --text-fluid-lg: clamp(1.1rem, 1.02rem + 0.45vw, 1.5rem);
+  --text-fluid-h3: clamp(1.2rem, 1.05rem + 0.8vw, 1.85rem);
+  --text-fluid-h2: clamp(1.75rem, 1.3rem + 1.9vw, 3.25rem);
+  --text-fluid-h1: clamp(2.35rem, 1.5rem + 3.9vw, 5.25rem);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* WIDESCREEN_MARGINS_GUIDELINES.md: full-width backgrounds, content in one container. */
+@utility container-main {
+  width: min(92%, 1440px);
+  margin-inline: auto;
+  padding-inline: clamp(0rem, 1.5vw, 1.5rem);
+  @media (width >= 120rem) {
+    width: min(92%, 1800px);
+  }
+  @media (width >= 160rem) {
+    width: min(92%, 2200px);
+  }
+}
+
+/* Hero h1 on lg+: like text-fluid-h1, but also capped by viewport height so the hero fits one screen. */
+@utility text-fluid-hero {
+  font-size: clamp(2.35rem, min(1.5rem + 3.9vw, 8.5svh), 5.25rem);
+}
+
+/* The logo's gradient, for text. */
+@utility text-aura {
+  background-image: linear-gradient(100deg, var(--color-aura-cyan), var(--color-aura-blue) 35%, var(--color-aura-violet) 65%, var(--color-aura-magenta));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility bg-aura {
+  background-image: linear-gradient(100deg, var(--color-aura-cyan), var(--color-aura-blue) 35%, var(--color-aura-violet) 65%, var(--color-aura-magenta));
+}
+
+/* Glass card with a thin gradient edge. */
+@utility glass {
+  background:
+    linear-gradient(var(--color-ink-900), var(--color-ink-900)) padding-box,
+    linear-gradient(135deg, rgb(56 200 255 / 0.45), rgb(139 92 246 / 0.25) 50%, rgb(224 78 240 / 0.45)) border-box;
+  background-color: transparent;
+  border: 1px solid transparent;
+}
+
+/*
+ * Hero, while scrolling the first screen away: the phone tips back into the scene and the copy
+ * drifts up faster (parallax). Scroll-driven CSS (no JS); browsers without it, and anyone who
+ * prefers reduced motion, get the static hero.
+ */
+@keyframes hero-phone-away {
+  to {
+    transform: perspective(1100px) rotateX(42deg) rotateZ(-4deg) scale(0.84);
+    opacity: 0.35;
+  }
+}
+@keyframes hero-copy-away {
+  to {
+    transform: translateY(-18%);
+    opacity: 0;
+  }
+}
+/* lg+ only: below that the phone sits under the copy and would tilt away as it scrolls in. */
+@media (prefers-reduced-motion: no-preference) and (width >= 64rem) {
+  @supports (animation-timeline: scroll()) {
+    .hero-phone,
+    .hero-copy {
+      animation: linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 85svh;
+    }
+    .hero-phone {
+      animation-name: hero-phone-away;
+      transform-origin: 50% 85%;
+    }
+    .hero-copy {
+      animation-name: hero-copy-away;
+    }
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 /* Thin, subtle scrollbars everywhere (Chrome/Edge/Firefox) */
@@ -38,5 +156,20 @@ body {
   ::-webkit-scrollbar-thumb {
     background: rgb(255 255 255 / 0.18);
     border-radius: 999px;
+  }
+}
+
+/* Admin form fields */
+@utility input {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.06);
+  padding: 0.5rem 0.85rem;
+  font-size: 1rem;
+  color: white;
+  outline: 1px solid rgb(255 255 255 / 0.15);
+  &:focus {
+    outline: 2px solid var(--color-aura-cyan);
   }
 }

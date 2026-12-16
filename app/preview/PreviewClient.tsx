@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import DepthViewer from "@/components/DepthViewer";
+import { useMotionInput, type MotionSource } from "@/lib/useMotionInput";
 import { DEFAULT_CONFIG, MotionController, TILT_RANGE_DEG, edgeCheck, minZoom, type WallpaperConfig } from "@/lib/motion";
 import {
   DEVICES,
@@ -16,13 +17,15 @@ import {
 import { packFiles, type PackInfo } from "@/lib/packs";
 import { SAFE_STRETCH_SHARE, depthGrid, safeMovement, stretchShare } from "@/lib/stretch";
 
-type MotionSource = "pointer" | "gyro" | "needs-permission" | "no-https";
-
-/** iOS Safari: motion sensors need an explicit permission request from a tap. */
-type WithPermission<T> = T & { requestPermission?: () => Promise<"granted" | "denied"> };
-const needsPermission = () =>
-  typeof (DeviceMotionEvent as WithPermission<typeof DeviceMotionEvent>).requestPermission === "function" ||
-  typeof (DeviceOrientationEvent as WithPermission<typeof DeviceOrientationEvent>).requestPermission === "function";
+/**
+ * A wallpaper to tune. Local packs (public/packs) only need the PackInfo fields; the admin
+ * dashboard also passes the files (ImageKit URLs) and the saved config.
+ */
+export type EditorPack = PackInfo & {
+  files?: { image: string; depth: string; thumb: string };
+  config?: WallpaperConfig;
+};
+const filesOf = (p: EditorPack) => p.files ?? packFiles(p.id);
 
 /** config.json as exported: rounded so the numbers are easy to read and copy. */
 const toExportJson = (c: WallpaperConfig) =>
@@ -64,6 +67,8 @@ function useDepthSamples(url: string | undefined) {
     if (!url) return;
     let cancelled = false;
     const img = new Image();
+    // ImageKit is another origin: without CORS the canvas is tainted and can't be read.
+    img.crossOrigin = "anonymous";
     img.onload = () => {
       if (cancelled) return;
       const w = DEPTH_SAMPLE_WIDTH;
@@ -108,15 +113,28 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
 
-export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
+export default function PreviewClient({
+  packs,
+  heading = "Depth Wallpaper Preview",
+  headerLink,
+  onSave,
+}: {
+  packs: EditorPack[];
+  heading?: string;
+  /** e.g. a link back to the dashboard, shown next to the heading. */
+  headerLink?: React.ReactNode;
+  /** Admin: saves the config to the website. Without it, config.json is copied / exported. */
+  onSave?: (id: string, config: WallpaperConfig) => Promise<void>;
+}) {
   const [motion] = useState(() => new MotionController());
+  const { source, requestPermission: requestMotionPermission, touchHandlers } = useMotionInput(motion);
+  const [saveState, setSaveState] = useState<{ id: string; status: "saving" | "saved" | "error"; message?: string } | null>(null);
   const [activeId, setActiveId] = useState(packs[0]?.id ?? "");
   const [configs, setConfigs] = useState<Record<string, WallpaperConfig>>({});
   const [defaults, setDefaults] = useState<Record<string, WallpaperConfig>>({});
   const [showDepth, setShowDepth] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [cleanView, setCleanView] = useState(false);
-  const [source, setSource] = useState<MotionSource>("pointer");
   const [copied, setCopied] = useState(false);
   const [cleanHint, setCleanHint] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
@@ -169,7 +187,7 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
   const stored = active ? configs[active.id] : undefined;
   // Over the defaults again: state kept from before a key was added (Fast Refresh) lacks it.
   const config = useMemo(() => ({ ...DEFAULT_CONFIG, ...stored }), [stored]);
-  const files = active ? packFiles(active.id) : null;
+  const files = active ? filesOf(active) : null;
   const depthSamples = useDepthSamples(files?.depth);
   // Stress test numbers from the depth map (lib/stretch.ts).
   const grid = useMemo(() => depthSamples && depthGrid(depthSamples.data, depthSamples.w, depthSamples.h), [depthSamples]);
@@ -180,6 +198,14 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
   useEffect(() => {
     if (!active || configs[active.id]) return;
     const id = active.id;
+    if (active.config) {
+      const c = { ...DEFAULT_CONFIG, ...active.config };
+      queueMicrotask(() => {
+        setDefaults((d) => ({ ...d, [id]: c }));
+        setConfigs((all) => (all[id] ? all : { ...all, [id]: c }));
+      });
+      return;
+    }
     fetch(packFiles(id).config)
       .then((r) => (r.ok ? r.json() : DEFAULT_CONFIG))
       .catch(() => DEFAULT_CONFIG)
@@ -193,99 +219,6 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
   const updateConfig = (patch: Partial<WallpaperConfig>) => {
     if (!active) return;
     setConfigs((all) => ({ ...all, [active.id]: { ...config, ...patch } }));
-  };
-
-  // ---- Gyroscope ----
-  const gyroStarted = useRef(false);
-  const startGyro = useCallback(() => {
-    if (gyroStarted.current) return;
-    gyroStarted.current = true;
-    let seen = false;
-    const markSeen = () => {
-      if (!seen) {
-        seen = true;
-        setSource("gyro");
-      }
-    };
-
-    // Main input: gyroscope rotation speed. Smooth at any holding angle.
-    let lastStamp: number | null = null;
-    window.addEventListener("devicemotion", (e) => {
-      const rate = e.rotationRate;
-      if (rate?.beta == null || rate.gamma == null) return; // no gyroscope, or a desktop's empty event
-      const dt = lastStamp === null ? 1 / 60 : Math.min(Math.max((e.timeStamp - lastStamp) / 1000, 0), 0.1);
-      lastStamp = e.timeStamp;
-      motion.setRotationRate(rate.beta, rate.gamma, dt, performance.now());
-      markSeen();
-    });
-
-    // Fallback for phones without a gyroscope: absolute tilt angles.
-    // (Ignored by MotionController once gyroscope data arrives.)
-    window.addEventListener("deviceorientation", (e) => {
-      if (e.beta == null || e.gamma == null) return; // desktops fire empty events
-      motion.setOrientation(e.beta, e.gamma);
-      markSeen();
-    });
-  }, [motion]);
-
-  useEffect(() => {
-    if (typeof DeviceMotionEvent === "undefined" || typeof DeviceOrientationEvent === "undefined") return;
-    // Browsers only give motion sensor data to HTTPS pages (localhost is allowed).
-    if (!window.isSecureContext) {
-      queueMicrotask(() => setSource("no-https"));
-      return;
-    }
-    // Android Chrome sends data without a prompt. iOS (and some newer browsers) expose
-    // requestPermission() and send nothing until it's granted from a tap: offer the
-    // button only if no data has arrived after a moment.
-    startGyro();
-    if (!needsPermission()) return;
-    if (!window.matchMedia("(pointer: coarse)").matches) return; // desktop: the mouse drives it
-    const timer = setTimeout(() => {
-      if (!motion.hasGyro) setSource("needs-permission");
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [startGyro, motion]);
-
-  const requestMotionPermission = async () => {
-    try {
-      // Both prompts must come from this tap. The listeners are already attached and
-      // start receiving data once granted.
-      const motionResult = await (DeviceMotionEvent as WithPermission<typeof DeviceMotionEvent>).requestPermission?.();
-      const orientResult = await (DeviceOrientationEvent as WithPermission<typeof DeviceOrientationEvent>).requestPermission?.();
-      if (motionResult !== "granted" && orientResult !== "granted") setSource("pointer");
-    } catch {
-      setSource("pointer");
-    }
-  };
-
-  // ---- Mouse (desktop): position across the whole window ----
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || motion.hasGyro) return;
-      const x = (e.clientX / window.innerWidth) * 2 - 1;
-      const y = -((e.clientY / window.innerHeight) * 2 - 1);
-      motion.setPointer(x, y, performance.now());
-    };
-    const onLeave = () => motion.releasePointer();
-    window.addEventListener("pointermove", onMove);
-    document.documentElement.addEventListener("pointerleave", onLeave);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      document.documentElement.removeEventListener("pointerleave", onLeave);
-    };
-  }, [motion]);
-
-  // ---- Touch drag on the wallpaper: fallback when there's no gyroscope ----
-  const onTouchMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" || motion.hasGyro) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const y = -(((e.clientY - r.top) / r.height) * 2 - 1);
-    motion.setPointer(x, y, performance.now());
-  };
-  const onTouchEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse") motion.releasePointer();
   };
 
   // ---- Export ----
@@ -306,6 +239,21 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
     const a = Object.assign(document.createElement("a"), { href: url, download: "config.json" });
     a.click();
     URL.revokeObjectURL(url);
+  };
+  /** Admin: saves the rounded config (the same numbers Export would write). */
+  const saveConfig = async () => {
+    if (!onSave || !active) return;
+    const id = active.id;
+    const saved = { ...DEFAULT_CONFIG, ...(JSON.parse(exportJson) as Partial<WallpaperConfig>) };
+    setSaveState({ id, status: "saving" });
+    try {
+      await onSave(id, saved);
+      setDefaults((d) => ({ ...d, [id]: saved }));
+      setSaveState({ id, status: "saved" });
+      setTimeout(() => setSaveState((s) => (s?.id === id && s.status === "saved" ? null : s)), 2000);
+    } catch (e) {
+      setSaveState({ id, status: "error", message: e instanceof Error ? e.message : "Could not save." });
+    }
   };
 
   const enterCleanView = () => {
@@ -351,9 +299,7 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
         ref={frameRef}
         style={{ "--frame": `${device.w} / ${device.h}` } as React.CSSProperties}
         className="@container relative flex-1 touch-none select-none md:aspect-(--frame) md:h-full md:max-w-full md:max-h-225 md:flex-none 2xl:max-h-300 md:overflow-hidden md:rounded-4xl md:ring-1 md:ring-white/10"
-        onPointerMove={onTouchMove}
-        onPointerUp={onTouchEnd}
-        onPointerCancel={onTouchEnd}
+        {...touchHandlers}
         onClick={() => cleanView && setCleanView(false)}
       >
         <DepthViewer
@@ -432,7 +378,10 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
         } ${cleanView ? "md:hidden" : ""}`}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between md:mb-0 md:border-b md:border-white/10 md:px-6 md:py-4">
-          <h1 className="text-base font-semibold">Depth Wallpaper Preview</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            {headerLink}
+            <h1 className="truncate text-base font-semibold">{heading}</h1>
+          </div>
           <div className="flex items-center gap-4">
             <button
               onClick={enterCleanView}
@@ -463,7 +412,7 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- tiny static thumbs, no optimisation needed */}
-                    <img src={packFiles(p.id).thumb} alt={p.title} className="h-full w-full object-cover" />
+                    <img src={filesOf(p).thumb} alt={p.title} className="h-full w-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -708,6 +657,15 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
 
             <Section title="config.json">
               <div className="flex flex-wrap gap-2">
+                {onSave && (
+                  <button
+                    onClick={saveConfig}
+                    disabled={isDefault || saveState?.status === "saving"}
+                    className="rounded-lg bg-linear-to-r from-sky-400 via-blue-500 to-fuchsia-500 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                  >
+                    {saveState?.id === active.id && saveState.status === "saving" ? "Saving..." : "Save to website"}
+                  </button>
+                )}
                 <PanelButton onClick={copyConfig}>{copied ? "Copied!" : "Copy"}</PanelButton>
                 <PanelButton onClick={downloadConfig}>Export config</PanelButton>
                 <PanelButton
@@ -717,6 +675,14 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
                   Reset
                 </PanelButton>
               </div>
+              {onSave && saveState?.id === active.id && saveState.status !== "saving" && (
+                <p className={`mt-2 text-xs ${saveState.status === "saved" ? "text-emerald-300" : "text-red-300"}`}>
+                  {saveState.status === "saved" ? "Saved. The website shows it now." : saveState.message}
+                </p>
+              )}
+              {onSave && !isDefault && saveState?.status !== "saving" && (
+                <p className="mt-2 text-xs text-amber-200/90">Unsaved changes.</p>
+              )}
               <details className="mt-2 text-xs">
                 <summary className="cursor-pointer text-white/60 hover:text-white">Show JSON</summary>
                 <pre className="mt-2 rounded-lg bg-black/50 p-3 font-mono leading-relaxed break-words whitespace-pre-wrap text-emerald-300">
@@ -729,7 +695,11 @@ export default function PreviewClient({ packs }: { packs: PackInfo[] }) {
               <div className="flex flex-wrap gap-3 text-xs">
                 <a className="underline text-white/70 hover:text-white" href={files.image} download={`${active.id}-image.webp`}>image.webp</a>
                 <a className="underline text-white/70 hover:text-white" href={files.depth} download={`${active.id}-depth.png`}>depth.png</a>
-                <a className="underline text-white/70 hover:text-white" href={files.config} download={`${active.id}-config.json`}>config.json (saved)</a>
+                {!active.files && (
+                  <a className="underline text-white/70 hover:text-white" href={packFiles(active.id).config} download={`${active.id}-config.json`}>
+                    config.json (saved)
+                  </a>
+                )}
               </div>
             </Section>
             </div>
