@@ -8,9 +8,14 @@
  *
  * New rows are published, in index.json order. After this, the admin dashboard is where
  * wallpapers are tuned, ordered and hidden; config.json in the repo is not read again.
+ *
+ * When something changed, it then tells the running sites to refresh their landing page
+ * cache (POST /api/admin/revalidate): the local dev server (http://localhost:3000) and,
+ * if set, NEXT_PUBLIC_SITE_URL. A site that isn't running is skipped.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { SignJWT } from "jose";
 import postgres from "postgres";
 
 const ROOT = path.join(import.meta.dirname, "..", "..");
@@ -27,6 +32,35 @@ const only = args.filter((a) => !a.startsWith("--"));
 
 /** The part of the id before the first dash: cybercity-skyline → cybercity. */
 const categoryOf = (id) => id.split("-")[0];
+
+/** Asks each running site to expire its landing page cache, so new wallpapers show at once. */
+async function refreshSites() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    console.log("JWT_SECRET is not set: refresh the site cache from the dashboard (any change).");
+    return;
+  }
+  // Same token as an admin login (lib/server/jwt.ts), valid for 5 minutes.
+  const token = await new SignJWT({ role: "admin" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject("packs-upload")
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(new TextEncoder().encode(secret));
+  const sites = new Set(["http://localhost:3000", process.env.NEXT_PUBLIC_SITE_URL].filter(Boolean));
+  for (const site of sites) {
+    try {
+      const res = await fetch(new URL("/api/admin/revalidate", site), {
+        method: "POST",
+        headers: { Cookie: `ad_session=${token}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      console.log(res.ok ? `refreshed ${site}` : `could not refresh ${site}: ${res.status}`);
+    } catch {
+      console.log(`skip refresh of ${site} (not running or not reachable)`);
+    }
+  }
+}
 
 async function upload(file, fileName, folder, type) {
   const form = new FormData();
@@ -47,6 +81,7 @@ async function upload(file, fileName, folder, type) {
 
 const index = JSON.parse(await readFile(path.join(PACKS, "index.json"), "utf8"));
 const sql = postgres(process.env.DATABASE_URL, { ssl: "require", prepare: false });
+let changed = 0;
 try {
   const existing = new Set((await sql`select id from wallpapers`).map((r) => r.id));
   const [{ max }] = await sql`select coalesce(max(sort_order), -1) as max from wallpapers`;
@@ -84,6 +119,7 @@ try {
       insert into wallpapers ${sql({ ...row, published: true, sort_order: order++ })}
       on conflict (id) do update set ${sql(row)}, updated_at = now()`;
     console.log(`${existing.has(pack.id) ? "replaced" : "added"} ${pack.id}`);
+    changed++;
   }
 
   // The first wallpaper becomes the hero one if none is picked yet.
@@ -94,3 +130,5 @@ try {
 } finally {
   await sql.end();
 }
+
+if (changed) await refreshSites();

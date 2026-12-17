@@ -44,7 +44,10 @@ export async function getPublicSiteData(): Promise<PublicSiteData> {
     const rows = await sql<WallpaperRow[]>`
       select * from wallpapers where published order by sort_order, created_at`;
     const settings = await readSettings();
-    cacheLife("max");
+    // In `npm run dev` a change made from another machine (a teammate's packs:upload) can't
+    // expire this cache, so keep it short there: new wallpapers show within a minute.
+    if (process.env.NODE_ENV === "development") cacheLife("minutes");
+    else cacheLife("max");
     return { wallpapers: rows.map(toWallpaper), settings };
   } catch (e) {
     // Keep the page up (empty gallery) if the database is unreachable during a build.
