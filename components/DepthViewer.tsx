@@ -22,6 +22,17 @@ const VERTEX_SHADER = /* glsl */ `
 type Props = {
   imageUrl: string;
   depthUrl: string;
+  /**
+   * The background layer (bg.webp, from `npm run bg`), if the pack has one: tilting then shows
+   * real-looking background next to near objects instead of stretched pixels.
+   */
+  bgUrl?: string | null;
+  /**
+   * A video loop of the same picture (loop.mp4), if the pack has one: it plays in place of the
+   * image, muted and looped. The depth map stays the still's, so the loop must keep the framing
+   * (see VIDEO_LOOPS.md). The still shows until the video has a frame, and if it can't play.
+   */
+  loopUrl?: string | null;
   /** image width / height */
   imageAspect: number;
   config: WallpaperConfig;
@@ -40,7 +51,15 @@ type Props = {
   className?: string;
 };
 
-type Textures = { image: THREE.Texture; depth: THREE.Texture; blur: THREE.Texture; aspect: number };
+type VideoLoop = { video: HTMLVideoElement; texture: THREE.VideoTexture | null };
+
+type Textures = {
+  image: THREE.Texture;
+  depth: THREE.Texture;
+  blur: THREE.Texture;
+  bg: THREE.Texture | null;
+  aspect: number;
+};
 
 /** Width the smart-fit fill texture is halved down to (see uBlur in parallax.frag). */
 const BLUR_MAX_WIDTH = 32;
@@ -78,6 +97,8 @@ function makeBlurTexture(image: HTMLImageElement | ImageBitmap) {
 export default function DepthViewer({
   imageUrl,
   depthUrl,
+  bgUrl = null,
+  loopUrl = null,
   imageAspect,
   config,
   motion,
@@ -103,6 +124,7 @@ export default function DepthViewer({
   const tiltOverrideRef = useRef(tiltOverride);
   const pausedRef = useRef(paused);
   const texturesRef = useRef<Textures | null>(null);
+  const videoRef = useRef<VideoLoop | null>(null);
   /** When the wallpaper last appeared (performance.now()), for the unlock-zoom animation. */
   const shownAtRef = useRef(0);
   useEffect(() => {
@@ -141,8 +163,12 @@ export default function DepthViewer({
       uImage: { value: null as THREE.Texture | null },
       uDepth: { value: null as THREE.Texture | null },
       uBlur: { value: null as THREE.Texture | null },
+      uBg: { value: null as THREE.Texture | null },
+      uHasBg: { value: 0 },
       uOffset: { value: new THREE.Vector2() },
       uMovement: { value: 0 },
+      uFocusDepth: { value: 0.5 },
+      uDof: { value: 0 },
       uZoom: { value: 1 },
       uUnlock: { value: 1 },
       uCover: { value: new THREE.Vector2(1, 1) },
@@ -159,6 +185,24 @@ export default function DepthViewer({
       uLeaves: { value: 0 },
       uFireflies: { value: 0 },
       uStars: { value: 0 },
+      uLight: { value: 0 },
+      uRipple: { value: 0 },
+      uDust: { value: 0 },
+      uDrift: { value: 0 },
+      uSpin: { value: 0 },
+      uSpinArea: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.1) },
+      uSpinAngle: { value: 0 },
+      uFall: { value: 0 },
+      uFallArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uFlicker: { value: 0 },
+      uTraffic: { value: 0 },
+      uFlare: { value: 0 },
+      uFlareAt: { value: new THREE.Vector2(0.5, 0.8) },
+      uGlass: { value: 0 },
+      uGlassArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uWind: { value: 0 },
+      uWindArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uPetals: { value: 0 },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -204,11 +248,15 @@ export default function DepthViewer({
       if (screenAspect > tex.aspect) uniforms.uCover.value.set(1, tex.aspect / screenAspect);
       else uniforms.uCover.value.set(screenAspect / tex.aspect, 1);
 
-      uniforms.uImage.value = showDepthRef.current ? tex.depth : tex.image;
+      uniforms.uImage.value = showDepthRef.current ? tex.depth : (videoRef.current?.texture ?? tex.image);
       uniforms.uDepth.value = tex.depth;
       uniforms.uBlur.value = tex.blur;
+      // No background layer in depth view: its colours would show in the gaps.
+      uniforms.uBg.value = tex.bg ?? tex.image;
+      uniforms.uHasBg.value = tex.bg && !showDepthRef.current ? 1 : 0;
       uniforms.uOffset.value.set(offset.x, offset.y);
       uniforms.uMovement.value = cfg.movement;
+      uniforms.uFocusDepth.value = cfg.focusDepth;
       // Texture UV runs bottom-up, config's focusY top-down.
       uniforms.uFocus.value.set(cfg.focusX, 1 - cfg.focusY);
       uniforms.uFit.value = cfg.fit === "smart" ? 1 : 0;
@@ -219,6 +267,7 @@ export default function DepthViewer({
       uniforms.uTime.value = shaderTime(now);
       // Effects are off in depth view, so the raw depth map is visible.
       const fx = showDepthRef.current ? 0 : 1;
+      uniforms.uDof.value = cfg.dof * fx;
       uniforms.uSheen.value = cfg.sheen * fx;
       uniforms.uGlow.value = cfg.glow * fx;
       uniforms.uFog.value = cfg.fog * fx;
@@ -228,6 +277,28 @@ export default function DepthViewer({
       uniforms.uLeaves.value = cfg.leaves * fx;
       uniforms.uFireflies.value = cfg.fireflies * fx;
       uniforms.uStars.value = cfg.stars * fx;
+      uniforms.uLight.value = cfg.light * fx;
+      uniforms.uRipple.value = cfg.ripple * fx;
+      uniforms.uDust.value = cfg.dust * fx;
+      uniforms.uDrift.value = cfg.drift * fx;
+      uniforms.uSpin.value = cfg.spin * fx;
+      {
+        // Disk centre and radii in texture UV (v up); the angle turns the other way with v up.
+        const [sx0, sy0, sx1, sy1] = cfg.spinArea;
+        uniforms.uSpinArea.value.set((sx0 + sx1) / 2, 1 - (sy0 + sy1) / 2, (sx1 - sx0) / 2, (sy1 - sy0) / 2);
+        uniforms.uSpinAngle.value = (-cfg.spinAngle * Math.PI) / 180;
+      }
+      uniforms.uFall.value = cfg.fall * fx;
+      uniforms.uFallArea.value.set(cfg.fallArea[0], 1 - cfg.fallArea[3], cfg.fallArea[2], 1 - cfg.fallArea[1]);
+      uniforms.uFlicker.value = cfg.flicker * fx;
+      uniforms.uTraffic.value = cfg.traffic * fx;
+      uniforms.uFlare.value = cfg.flare * fx;
+      uniforms.uFlareAt.value.set(cfg.flareAt[0], 1 - cfg.flareAt[1]);
+      uniforms.uGlass.value = cfg.glass * fx;
+      uniforms.uGlassArea.value.set(cfg.glassArea[0], 1 - cfg.glassArea[3], cfg.glassArea[2], 1 - cfg.glassArea[1]);
+      uniforms.uWind.value = cfg.wind * fx;
+      uniforms.uWindArea.value.set(cfg.windArea[0], 1 - cfg.windArea[3], cfg.windArea[2], 1 - cfg.windArea[1]);
+      uniforms.uPetals.value = cfg.petals * fx;
       uniforms.uStress.value = stressRef.current ? 1 : 0;
 
       renderer.render(scene, camera);
@@ -250,11 +321,17 @@ export default function DepthViewer({
     let cancelled = false;
     const loader = new THREE.TextureLoader();
 
-    Promise.all([loader.loadAsync(imageUrl), loader.loadAsync(depthUrl)])
-      .then(([image, depth]) => {
+    Promise.all([
+      loader.loadAsync(imageUrl),
+      loader.loadAsync(depthUrl),
+      // Optional: without it the gaps stretch, as before.
+      bgUrl ? loader.loadAsync(bgUrl).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([image, depth, bg]) => {
         if (cancelled) {
           image.dispose();
           depth.dispose();
+          bg?.dispose();
           return;
         }
         // Colour values go straight through, untouched: same as a plain GLES texture on Android.
@@ -263,14 +340,19 @@ export default function DepthViewer({
         depth.colorSpace = THREE.NoColorSpace;
         depth.minFilter = THREE.LinearFilter;
         depth.generateMipmaps = false;
+        if (bg) {
+          bg.colorSpace = THREE.NoColorSpace;
+          bg.minFilter = THREE.LinearMipmapLinearFilter;
+        }
 
         const old = texturesRef.current;
         const blur = makeBlurTexture(image.image as HTMLImageElement);
-        texturesRef.current = { image, depth, blur, aspect: imageAspect };
+        texturesRef.current = { image, depth, blur, bg, aspect: imageAspect };
         shownAtRef.current = performance.now(); // play the unlock zoom for each new wallpaper
         old?.image.dispose();
         old?.blur.dispose();
         old?.depth.dispose();
+        old?.bg?.dispose();
         setLoaded({ url: imageUrl });
       })
       .catch((e) => {
@@ -281,7 +363,47 @@ export default function DepthViewer({
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, depthUrl, imageAspect]);
+  }, [imageUrl, depthUrl, bgUrl, imageAspect]);
+
+  // ---- Video loop: plays in place of the image once it has a frame ----
+  useEffect(() => {
+    if (!loopUrl) return;
+    const video = document.createElement("video");
+    video.muted = true; // muted autoplay is allowed by every browser
+    video.loop = true;
+    video.playsInline = true;
+    video.crossOrigin = "anonymous";
+    video.preload = "auto";
+    video.src = loopUrl;
+    const entry: VideoLoop = { video, texture: null };
+    const onFrame = () => {
+      if (entry.texture) return;
+      const texture = new THREE.VideoTexture(video);
+      texture.colorSpace = THREE.NoColorSpace; // bytes as they are, like the image
+      texture.minFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      entry.texture = texture;
+    };
+    video.addEventListener("loadeddata", onFrame);
+    videoRef.current = entry;
+    if (!pausedRef.current) video.play().catch(() => {}); // blocked or broken: the still stays
+    return () => {
+      video.removeEventListener("loadeddata", onFrame);
+      video.pause();
+      video.removeAttribute("src");
+      video.load(); // stops the download
+      entry.texture?.dispose();
+      if (videoRef.current === entry) videoRef.current = null;
+    };
+  }, [loopUrl]);
+
+  // The video pauses with the drawing (off screen: no decoding, no battery).
+  useEffect(() => {
+    const video = videoRef.current?.video;
+    if (!video) return;
+    if (paused) video.pause();
+    else video.play().catch(() => {});
+  }, [paused, loopUrl]);
 
   // Free the last textures on unmount.
   useEffect(
@@ -289,6 +411,7 @@ export default function DepthViewer({
       texturesRef.current?.image.dispose();
       texturesRef.current?.blur.dispose();
       texturesRef.current?.depth.dispose();
+      texturesRef.current?.bg?.dispose();
       texturesRef.current = null;
     },
     [],

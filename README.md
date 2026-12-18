@@ -15,6 +15,7 @@ Requires Node 22.18 or newer (the scripts import the TypeScript files in `lib/` 
 ```bash
 npm install
 npm run depth        # images/*.png  ->  public/packs/<name>/
+npm run bg           # background layer for each pack (so tilting can go further)
 npm run check:safe   # does every pack keep its subject on screen on every phone?
 npm run dev          # open http://localhost:3000/preview
 ```
@@ -41,6 +42,8 @@ Each image becomes a pack in `public/packs/<name>/`, and the folder name comes f
 | `depth.png`   | 8-bit grayscale depth map at the **same resolution**. White = near, black = far    |
 | `config.json` | Shader settings. Created once with defaults and never overwritten, so tuned values stay |
 | `thumb.webp`  | Small thumbnail for the preview's switcher (web only, not part of the pack)        |
+| `bg.webp`     | Optional background layer, from `npm run bg` (below)                                |
+| `loop.mp4`    | Optional video loop of the same picture, made with an AI tool: [VIDEO_LOOPS.md](VIDEO_LOOPS.md) |
 
 `public/packs/index.json` lists all packs. The script rewrites it on every run.
 
@@ -54,9 +57,21 @@ Each image becomes a pack in `public/packs/<name>/`, and the folder name comes f
 - A region at the wrong depth: regenerate the image with clearer foreground, midground and background layers. Glass, reflections, fog and thin wires confuse the model most.
 - You can also paint over `depth.png` in any image editor. The shader just reads the gray value.
 
+### Background layer (`npm run bg`)
+
+When a near object slides at full tilt, it uncovers background the photo doesn't have. Without help the shader fills that gap by stretching the pixels next to the object (streaks). `npm run bg` paints what's probably behind each near object's edges and saves it as `bg.webp`; the shader then shows that in the gap instead, so the wallpaper can move further (up to 0.16) and still look clean.
+
+```bash
+npm run bg                       # every pack without an up-to-date bg.webp
+npm run bg -- --only street      # some packs
+npm run bg -- --force            # paint again
+```
+
+It marks the part of each near object that a tilt of up to 0.16 could slide off its background (from `depth.png`), and fills it with [LaMa](https://github.com/advimman/lama) inpainting (the `Carve/LaMa-ONNX` export, **Apache-2.0**) on the CPU with onnxruntime. The first run downloads the model, about 210 MB, to `.cache/models/lama`; then it's under a minute per pack. Nothing leaves the machine. `bg.webp` is 720 px wide: only the gaps ever show it. Run it again after `npm run depth` remakes a pack (the old one is then stale and `index.json` stops listing it). The preview's stress test has a toggle to compare with and without it.
+
 ### Depth: how far can it move?
 
-At full tilt, near objects uncover background the photo doesn't have, and the shader stretches pixels across that gap. The more `movement`, the wider those smears. `lib/stretch.ts` runs the shader's ray-march on the CPU and measures the share of the image that's stretched at the worst full-tilt corner; a wallpaper's **safe movement** keeps it at or under 2% (set by eye: at 3% the streaks show), up to 0.12. `npm run check:safe` reports it, `--tune` applies it (and the zoom it needs), and the preview's stress test shows the pixels in red. Images with clean depth (the sea, a wave against the sky) take a lot; thin near objects in front of a busy background (railings, a lantern on a wall) take little. With fit "smart", `--tune` also stops before the blurred bands grow past 15%.
+At full tilt, near objects uncover background the photo doesn't have, and the shader stretches pixels across that gap. The more `movement`, the wider those smears. `lib/stretch.ts` runs the shader's ray-march on the CPU and measures the share of the image that's stretched at the worst full-tilt corner; a wallpaper's **safe movement** keeps it at or under 2.5% (set by eye: at ~3.9% the streaks show), up to 0.12 (with a background layer the gaps don't count, only slopes, up to 0.16). `npm run check:safe` reports it, `--tune` applies it (and the zoom it needs), and the preview's stress test shows the pixels in red. Images with clean depth (the sea, a wave against the sky) take a lot; thin near objects in front of a busy background (railings, a lantern on a wall) take little. With fit "smart", `--tune` also stops before the blurred bands grow past 15%.
 
 To make the effect *feel* stronger without risk, raise `sensitivity` instead: the same shift, from less tilt.
 
@@ -112,9 +127,16 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 
 ```json
 {
-  "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "autoSway": true,
-  "vertical": 0.2, "sensitivity": 1.5, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
+  "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "spring": 0, "autoSway": true,
+  "vertical": 0.2, "sensitivity": 1.5, "focusDepth": 0.5, "dof": 0,
+  "sheen": 0.5, "glow": 0.4, "fog": 0.4,
   "rain": 0, "surf": 0, "sparkle": 0, "leaves": 0, "fireflies": 0, "stars": 0,
+  "light": 0, "ripple": 0, "dust": 0, "drift": 0,
+  "spin": 0, "spinArea": [0.2, 0.3, 0.8, 0.45], "spinAngle": 0,
+  "fall": 0, "fallArea": [0.4, 0.4, 0.6, 0.7],
+  "flicker": 0, "traffic": 0, "flare": 0, "flareAt": [0.5, 0.2],
+  "glass": 0, "glassArea": [0, 0, 1, 1],
+  "wind": 0, "windArea": [0.3, 0.3, 0.7, 0.7], "petals": 0,
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -123,9 +145,12 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 
 | Key         | Meaning                                                                                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `movement`  | Shift at full tilt, in UV units (0.03 = 3% of the image). Pixels at mid-depth stay still, while the nearest and farthest move ±movement/2 in opposite directions. |
-| `zoom`      | Scale-up so shifted edges stay off-screen. To avoid stretched edges, keep `movement / 2 <= (1 - 1/zoom) / 2`.                                              |
+| `movement`  | Shift at full tilt, in UV units (0.03 = 3% of the image). Pixels at `focusDepth` stay still, nearer and farther ones move in opposite directions: at the default mid-depth the nearest and farthest move ±movement/2. |
+| `zoom`      | Scale-up so shifted edges stay off-screen. To avoid stretched edges, keep `movement × max(focusDepth, 1 − focusDepth) <= (1 - 1/zoom) / 2` (`minZoom()` in `lib/motion.ts`). |
 | `smoothing` | Easing per 60 fps frame, 0–1. Lower = smoother and slower. Formula below.                                                                                  |
+| `spring`    | 0 = plain easing. Above 0 the motion is a damped spring: quicker to start, swings a little past where the tilt stops and settles back (0.5 ≈ 9% overshoot), never past full tilt. Higher = bouncier. |
+| `focusDepth` | The depth that stays still, 0 = far, 1 = near (default 0.5). At the subject's depth (its grey level in `depth.png`), the subject stays put and the world turns around it. Away from 0.5 needs more `zoom`. |
+| `dof`       | Depth of field, 0–1: what's nearer or farther than `focusDepth` goes soft, like a camera focused on the subject. 0 = off. Static, but 9 image reads per pixel. |
 | `autoSway`  | Gentle automatic motion when there has been no input for 2 s.                                                                                              |
 | `vertical`  | Share of the motion used for up/down tilt, 0–1. Applied to the y offset before the shader. 0 = left/right only.                                           |
 | `sensitivity` | Full effect at 8° / sensitivity of phone rotation (1.5 ≈ 5.3°). Stronger feel without more pixel shift. |
@@ -138,14 +163,31 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `leaves`    | Autumn leaves tumbling down at three depths, hidden behind near objects (the front layer passes in front of everything). 0 = off. **Animates constantly.** |
 | `fireflies` | Glowing dots that wander and blink at two depths, brighter in shadow, never over the open sky. 0 = off. **Animates constantly.**                         |
 | `stars`     | Stars in the dark far sky (depth ≈ 0) twinkle, and a shooting star crosses the upper sky every 8 s. 0 = off. **Animates constantly.**                    |
-| `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s. 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
+| `light`     | Tilt light: the depth map's slope shades each surface for a light from the upper left that swings with the tilt, and a highlight slides over shiny ones (water, bright pixels). Outlines are left alone. 0 = off. Changes with the tilt only. |
+| `ripple`    | Water ripples: blue/cyan water (and bright reflections on it, like a moon path) shifts a few px in a flowing pattern, and the reflections glitter. 0 = off. **Animates constantly.** |
+| `dust`      | Soft out-of-focus specks just in front of the scene, lit by the colours around them. The front layer is nearer than anything, so it moves the most with the tilt. 0 = off. **Animates constantly.** |
+| `drift`     | The far sky (depth ≈ 0: clouds, nebulae) slowly billows. 0 = off. **Animates constantly.** |
+| `spin`      | The disk in `spinArea` turns, its inner part faster (a black hole's accretion disk); dark pixels (the hole) stay put. Higher = faster. 0 = off. **Animates constantly.** |
+| `spinArea`, `spinAngle` | The spin disk: `[x0, y0, x1, y1]` (0–1 from the top-left) is the ellipse before it's turned by `spinAngle` degrees (−90..90, + = clockwise). Drawn on the preview's crop map (Draw disk). |
+| `fall`      | Waterfall: the light, white water inside `fallArea` falls, with streaks of foam. 0 = off. **Animates constantly.** |
+| `fallArea`  | `[x0, y0, x1, y1]` (0–1 from the top-left): where `fall` happens (Draw waterfall). |
+| `flicker`   | Neon signs now and then glitch (go on and off for half a second), warm lamps flicker like flames (never the sky: a moon or the sun stays steady). 0 = off. **Animates constantly.** |
+| `traffic`   | Lights of flying cars crossing the far city in lanes at a few depths, hidden behind nearer buildings. 0 = off. **Animates constantly.** |
+| `flare`     | Lens flare from the light at `flareAt`: a glow around it and lens ghosts on the line through the screen centre, swinging against the tilt. 0 = off. Changes with the tilt only. |
+| `flareAt`   | `[x, y]` (0–1 from the top-left): the sun or moon the flare comes from (Place light). |
+| `glass`     | Rain on glass: drops slide down a pane over `glassArea` with trails, small ones come and go, and each bends the view behind it like a lens. 0 = off. **Animates constantly.** |
+| `glassArea` | `[x0, y0, x1, y1]` (0–1 from the top-left): where the glass is (Draw glass). |
+| `wind`      | Wind: hair, cloth, grass and leaves inside `windArea` sway, a wave running along the wind with a flutter on top and gusts. The box's edges stay put, its middle moves most. 0 = off. **Animates constantly.** |
+| `windArea`  | `[x0, y0, x1, y1]` (0–1 from the top-left): what the wind moves (Draw wind). Draw it over the loose part (the hair below the head, a dress's hem), not the whole figure. |
+| `petals`    | Pink cherry blossom petals drift down at three depths, hidden behind near objects. 0 = off. **Animates constantly.** |
+| `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s, with depth: near things start a little larger than far ones (like a camera pulling back). 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
 | `focusX`, `focusY` | Framing: the image point (0–1, 0 = left / top) the crop is centred on when the screen's aspect differs from the image's. 0.5 = centre. The shader stops the crop early if the tilt would run off the image edge. Pass to the shader as `uFocus = (focusX, 1 − focusY)`. |
 | `fit` | `"smart"`: the subject is never cut off; zooms out with a blurred fill when needed, otherwise the same as cover. `"cover"`: always fill the screen. Shader: `uFit` = 1 / 0. |
 | `subject` | `[x0, y0, x1, y1]`, 0–1 from the top-left: the part smart fit keeps on screen. `[0, 0, 1, 1]` = the whole image. Shader: `uSubject = (x0, 1 − y1, x1, 1 − y0)`. |
 
 Missing keys fall back to the defaults above, so older config files still work.
 
-**Battery:** with `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies` and `stars` at 0, the image only changes while the offset is moving (tilt, or auto-sway when it's on), so Android can skip frames once the offset has settled. With any of them on, it has to draw every frame. 30 fps is plenty for them.
+**Battery:** with every effect marked **Animates constantly** at 0, the image only changes while the offset is moving (tilt, or auto-sway when it's on), so Android can skip frames once the offset has settled. With any of them on, it has to draw every frame. 30 fps is plenty for them.
 
 ## Porting to Android (OpenGL ES)
 
@@ -167,6 +209,8 @@ To make the Android wallpaper look the same as the preview:
    - The images are **not power-of-two** (e.g. 941×1672). On OpenGL ES 2.0 that means **no mipmaps and no `GL_REPEAT`**, or the texture is incomplete and draws black. Mipmaps on the image (`GL_LINEAR_MIPMAP_LINEAR`) are fine only with an ES 3.0 context.
    - `depth.png` is grey stored as RGB. The shader reads only `.r`, so upload it like any other bitmap.
    - `uBlur` is a third texture for the smart-fit fill: halve the image with filtering (`Bitmap.createScaledBitmap(…, true)`) until it's at most 32 px wide. `GL_LINEAR`, `GL_CLAMP_TO_EDGE`, no mipmaps.
+   - A pack with `loop.mp4` (`"loop": true` in `index.json`) plays it in place of the image: see *Video loop* in [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md).
+   - `uBg` is a fourth, the background layer: `bg.webp` when `index.json` has `"bg": true` for the pack (then `uHasBg = 1.0`), uploaded like the image. Without one, bind the image there too and set `uHasBg = 0.0`.
    - Images are under 2048 px on each side, so they fit every phone's `GL_MAX_TEXTURE_SIZE`.
 4. **Motion:** port `lib/motion.ts`. It has no web dependencies, and the key parts are:
    - **Tilt from the gyroscope's rotation speed, not absolute angles.** Absolute angles become unreliable for left/right tilt when the phone is held upright. On Android, use `Sensor.TYPE_GYROSCOPE` (rad/s, convert to deg/s). Its x axis is up/down tilt (`beta` on the web) and its y axis is left/right tilt (`gamma`). Every sensor event:
@@ -176,8 +220,8 @@ To make the Android wallpaper look the same as the preview:
    - **Offset:** `offset = rot / range`, so `range` degrees of rotation give full movement. Then `offset.y *= vertical`.
    - **Re-centering:** every frame, `rot *= exp(−dt/5)`, so the wallpaper drifts back to centre within a few seconds of holding the phone still.
    - **Activity:** rotation faster than 4°/s counts as input and pauses auto-sway.
-   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies` and `uStars` from the config. Unlock zoom: `uUnlock = 1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s))`, where t is the time since the wallpaper became visible, and `uZoom = zoom`.
-   - **Parallax** is a 12-step ray-march through the depth map (see the shader). If it's slow on low-end phones, lower `STEPS` to 8.
+   - **Effects:** the shader needs `uTime` in seconds, wrapped as `time % 1000`, plus `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies`, `uStars`, `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind` and `uPetals` from the config, and the areas `uSpinArea`, `uSpinAngle`, `uFallArea`, `uFlareAt`, `uGlassArea` and `uWindArea` (conversions in the shader header). Unlock zoom: `uUnlock = 1 + unlockZoom · (1 − easeOutCubic(t / 0.9 s))`, where t is the time since the wallpaper became visible, and `uZoom = zoom`.
+   - **Parallax** is a 12-step ray-march through the depth map, then 5 halvings of the step where it met the surface (clean edges at full tilt) and a gap fill that shows background, not stretched edge pixels, where a near object uncovers what the photo doesn't have (see the shader). If it's slow on low-end phones, lower `STEPS` to 8.
    - **Fallback:** on phones without a gyroscope, the web uses absolute tilt angles instead. See `setOrientation` in `lib/motion.ts`.
    - **Smoothing:** `a = 1 − (1 − smoothing)^(dt·60)`, then `offset += (target − offset) · a` every frame. This doesn't depend on the frame rate.
    - **Auto-sway:** after 2 s of no input, fade in over 1.5 s to `x = sin(t·0.55)·0.85`, `y = sin(t·0.37 + 1.3)·0.35`.
@@ -188,7 +232,7 @@ To make the Android wallpaper look the same as the preview:
 The web has no equivalent for this part, so here's the checklist:
 
 - **Service:** a `WallpaperService` whose `Engine` runs a GL thread with an OpenGL ES 2.0 (or 3.0) context on the engine's `SurfaceHolder`. `GLSurfaceView` doesn't attach to a wallpaper surface out of the box: either use the common pattern of a `GLSurfaceView` subclass whose `getHolder()` returns the engine's `SurfaceHolder`, or create the EGL context yourself.
-- **Loading a pack:** read `config.json` and merge it over the defaults (missing keys = default). Decode `image.webp` and `depth.png` with `BitmapFactory`, upload with `GLUtils.texImage2D`, then `recycle()` the bitmaps.
+- **Loading a pack:** read `config.json` and merge it over the defaults (missing keys = default). Decode `image.webp`, `depth.png` (and `bg.webp`, if the pack has one) with `BitmapFactory`, upload with `GLUtils.texImage2D`, then `recycle()` the bitmaps.
 - **Visibility:** in `onVisibilityChanged(true)`, register the gyroscope (`SENSOR_DELAY_GAME`), start rendering and play the unlock zoom. In `onVisibilityChanged(false)`, unregister the sensor and pause rendering. This is the biggest battery saver.
 - **Render mode:** continuous (target 30 fps) while any animated effect is on. Otherwise render only while the offset is still moving (see **Battery** above).
 - **Resize:** in `onSurfaceChanged`, call `glViewport` and recompute `uCover` from the new width/height.
@@ -207,6 +251,7 @@ GitHub Pages only hosts fully static files. That works for this preview, but the
 ```
 images/                    source wallpapers (input to npm run depth)
 scripts/depth/generate.mjs depth map + pack generator
+scripts/depth/background.mjs  npm run bg: the background layer (bg.webp) behind near objects' edges
 public/packs/<name>/       generated packs + index.json
 public/shaders/parallax.frag  shared fragment shader (web + Android)
 lib/motion.ts              input -> smoothed offset (port this to Android)

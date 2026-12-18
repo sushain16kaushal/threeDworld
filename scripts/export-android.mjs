@@ -11,7 +11,8 @@
  *   assets/                    copy into app/src/main/assets/
  *     shaders/parallax.frag
  *     packs/index.json
- *     packs/<id>/image.webp, depth.png, config.json
+ *     packs/<id>/image.webp, depth.png, config.json, and bg.webp / loop.mp4 where index.json
+ *       has "bg": true / "loop": true
  *   reference/                 to port from and compare with, not to ship
  *     lib/motion.ts, lib/crop.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
  *     frames/<id>/rest.webp, left.webp, right.webp, effects.webp
@@ -72,8 +73,11 @@ await rm(OUT, { recursive: true, force: true });
 await copy("public/shaders/parallax.frag", "assets/shaders/parallax.frag");
 await copy("public/packs/index.json", "assets/packs/index.json");
 const packs = JSON.parse(await readFile(path.join(ROOT, "public/packs/index.json"), "utf8"));
-for (const { id } of packs) {
+for (const { id, bg, loop } of packs) {
   for (const f of PACK_FILES) await copy(`public/packs/${id}/${f}`, `assets/packs/${id}/${f}`);
+  // Optional, listed in index.json: the background layer (npm run bg) and a video loop.
+  if (bg) await copy(`public/packs/${id}/bg.webp`, `assets/packs/${id}/bg.webp`);
+  if (loop) await copy(`public/packs/${id}/loop.mp4`, `assets/packs/${id}/loop.mp4`);
 }
 for (const f of REFERENCE) await copy(f, `reference/${f}`);
 
@@ -87,9 +91,8 @@ const framesNote = withFrames
   - \`rest.webp\`: no tilt, \`uOffset = (0, 0)\`.
   - \`left.webp\` / \`right.webp\`: full tilt, \`uOffset = (-1, vertical)\` / \`(1, vertical)\`
     (\`vertical\` from the pack's config.json).
-  - These three have the animated effects off (\`uGlow\`, \`uFog\`, \`uRain\`, \`uSurf\`, \`uSparkle\`,
-    \`uLeaves\`, \`uFireflies\`, \`uStars\` = 0;
-    \`uSheen\` stays on), so they don't depend on time. Render the same on Android and they should
+  - These three have the animated effects off (every effect the handoff marks as animating
+    all the time is 0; \`uSheen\`, \`uLight\`, \`uFlare\` and \`uDof\` stay on), so they don't depend on time. Render the same on Android and they should
     match closely: same crop, orientation, colours, and the same near/far shift at the edges.
   - \`effects.webp\`: no tilt, effects on, to show the intended look. These animate, so compare
     the look, not the pixels.`
@@ -124,7 +127,7 @@ exported again (\`npm run android:export\`).
 | \`CLAUDE.md\` | Put it in the root of the Android repo. It's the full spec: rules, uniforms, motion maths, lifecycle and a "done when" checklist. A coding assistant reads it automatically. |
 | \`assets/\` | Copy into \`app/src/main/assets/\`. Load from there, not from \`res/drawable\` (drawables get rescaled). |
 | \`assets/shaders/parallax.frag\` | The fragment shader. Use it byte for byte. |
-| \`assets/packs/\` | ${packs.length} wallpapers. \`index.json\` lists them; each has \`image.webp\`, \`depth.png\` and \`config.json\`. |
+| \`assets/packs/\` | ${packs.length} wallpapers. \`index.json\` lists them; each has \`image.webp\`, \`depth.png\` and \`config.json\`, and \`bg.webp\` (the background layer) / \`loop.mp4\` (a video loop) where \`index.json\` has \`"bg": true\` / \`"loop": true\`. |
 | \`reference/\` | The web code the Android side ports from (motion, framing, how the uniforms are set). Not shipped in the app. |
 ${withFrames ? "| `reference/frames/` | How each wallpaper must look on a 1080 × 2400 phone: at rest, at full left and right tilt, and with effects. Compare the Android render with these (see the top of CLAUDE.md). |\n" : ""}`,
 );

@@ -8,6 +8,16 @@ import type { WallpaperConfig } from "@/lib/motion";
 
 /** The animated effects a wallpaper uses, as short tags. */
 const EFFECT_TAGS: [keyof WallpaperConfig, string][] = [
+  ["spin", "Spinning disk"],
+  ["fall", "Waterfall"],
+  ["glass", "Rain on glass"],
+  ["wind", "Wind"],
+  ["petals", "Sakura petals"],
+  ["ripple", "Ripples"],
+  ["traffic", "Sky traffic"],
+  ["flicker", "Flickering lights"],
+  ["drift", "Drifting sky"],
+  ["dust", "Floating dust"],
   ["rain", "Rain"],
   ["leaves", "Falling leaves"],
   ["fireflies", "Fireflies"],

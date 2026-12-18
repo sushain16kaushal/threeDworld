@@ -49,6 +49,26 @@ environment, never the command line, and only its hash is stored.
 
 (Or `npm run packs:upload -- <id>` for a pack already in `public/packs/`.)
 
+**Background layer** (`bg.webp`, `npm run bg`): lets a wallpaper move further without streaks
+next to near objects. The dashboard upload can't make one (it needs the local model), so:
+
+```bash
+npm run db:migrate                      # once: adds the bg_url and loop_url columns
+npm run bg                              # paints bg.webp for the local packs
+npm run packs:upload -- --layers-only   # adds it (and loop.mp4) to wallpapers already on the site, keeps their config
+npm run packs:upload -- --force <id>    # or re-upload whole packs, config.json included
+npm run packs:upload -- --config-only   # only push each pack's config.json (overwrites dashboard tuning)
+```
+
+Public pages load it resized and watermarked like the image.
+
+**Video loop** (`loop.mp4`, see [VIDEO_LOOPS.md](VIDEO_LOOPS.md)): put it in the pack folder, run
+`npm run depth` or `npm run bg` once so `index.json` lists it, then upload it the same way. Public
+pages load it resized with a watermark (`previewLoopUrl` in `lib/site.ts`); ImageKit makes that copy
+on the first request, and until it's ready the page shows the still. **Check once on the live site**
+that the video plays and carries the watermark (ImageKit's video text layers are newer than its
+image ones): if it doesn't play, the page just keeps the still.
+
 ## Deploying on Vercel
 
 1. Import the repo. Framework: Next.js, nothing else to change.
@@ -56,3 +76,25 @@ environment, never the command line, and only its hash is stored.
    URL, port 6543), `JWT_SECRET`, `NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT`,
    `NEXT_PUBLIC_IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, optionally `NEXT_PUBLIC_SITE_URL`.
 3. Deploy. The build reads the database once to prerender the landing page.
+
+## State of the live data (18 December 2026)
+
+Already done on the live database and ImageKit:
+
+- `npm run db:migrate`: the `bg_url`, `bg_file_id`, `loop_url` and `loop_file_id` columns exist.
+- `npm run packs:upload -- --config-only`: every wallpaper's config is its `config.json` from
+  this repo (stronger effects, `wind` and `petals`, `movement` up to 0.16). What had been saved
+  in the dashboard before was overwritten.
+- `npm run packs:upload -- --layers-only`: all 25 wallpapers have their `bg.webp`.
+
+Still to do:
+
+- **Deploy the code that goes with it.** The database expects it now: a site still on the older
+  code ignores `bg_url`, `wind` and `petals`, so the wallpapers at `movement` 0.16 show streaks
+  next to near objects at full tilt there. After deploying, save any small change in the
+  dashboard so the landing page cache refreshes (or set `NEXT_PUBLIC_SITE_URL` in `.env`, and the
+  upload scripts refresh the live site too, not only `localhost:3000`).
+- **Video loops:** none yet. Make them as [VIDEO_LOOPS.md](VIDEO_LOOPS.md) says, then upload with
+  `--layers-only` and check the watermark once on the live site.
+- **Android:** `npm run android:export` and hand `android-dev/` over; what changed for the app is
+  at the top of [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md).

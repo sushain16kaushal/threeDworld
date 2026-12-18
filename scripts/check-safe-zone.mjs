@@ -15,7 +15,9 @@
  *
  * Depth breaking: at full tilt, near objects uncover background the photo doesn't have, and
  * the pixels there get stretched. lib/stretch.ts runs the shader's ray-march to measure how much
- * of the image is stretched, and finds the largest movement that keeps it under 2%.
+ * of the image is stretched, and finds the largest movement that keeps it under 2.5%. A pack with
+ * a background layer (bg.webp, npm run bg) shows painted background in those gaps instead, so
+ * there only slopes count, and the movement may go up to 0.16 instead of 0.12.
  *   npm run check:safe -- --strict      exit with code 1 if any pack has a warning (for CI)
  *   npm run check:safe -- --fix         detect each pack's subject and write it to config.json,
  *                                       with fit "smart" (or "cover" when no single subject is found)
@@ -30,7 +32,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { NEAR_DEPTH, NO_SUBJECT_AREA, PHONES, checkSafeZone, cropWindow, detectSubject, safeZone } from "../lib/crop.ts";
 import { DEFAULT_CONFIG, minZoom } from "../lib/motion.ts";
-import { MAX_MOVEMENT, SAFE_STRETCH_SHARE, depthGrid, safeMovement, stretchShare } from "../lib/stretch.ts";
+import { SAFE_STRETCH_SHARE, depthGrid, maxMovement, safeMovement, stretchShare } from "../lib/stretch.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PACKS = path.join(ROOT, "public", "packs");
@@ -82,11 +84,12 @@ for (const pack of packs) {
   // How far can it move before the depth breaks?
   const grid = depthGrid(data, info.width, info.height);
   const vertical = { ...DEFAULT_CONFIG, ...saved }.vertical;
-  const safeMove = safeMovement(grid, vertical);
+  const bg = Boolean(pack.bg); // has a background layer
+  const safeMove = safeMovement(grid, vertical, SAFE_STRETCH_SHARE, bg);
   if (tune) {
-    const zoomFor = (m) => Math.round((minZoom(m) + 0.01) * 1000) / 1000;
-    const worstZoomOut = (c) => Math.max(...PHONES.map((d) => cropWindow(d.w / d.h, pack.width / pack.height, c).zoomOut));
     const before = { ...DEFAULT_CONFIG, ...saved };
+    const zoomFor = (m) => Math.round((minZoom(m, before.focusDepth) + 0.01) * 1000) / 1000;
+    const worstZoomOut = (c) => Math.max(...PHONES.map((d) => cropWindow(d.w / d.h, pack.width / pack.height, c).zoomOut));
     const limit = Math.max(1 + WARN_ZOOM_OUT, before.fit === "smart" ? worstZoomOut(before) : 0);
     let m = safeMove;
     while (m > 0.02 && before.fit === "smart" && worstZoomOut({ ...before, movement: m, zoom: zoomFor(m) }) > limit + 1e-6) {
@@ -96,7 +99,7 @@ for (const pack of packs) {
     await writeFile(path.join(dir, "config.json"), JSON.stringify({ ...DEFAULT_CONFIG, ...saved }, null, 2) + "\n");
   }
   const config = { ...DEFAULT_CONFIG, ...saved };
-  const stretched = stretchShare(grid, config.movement, config.vertical);
+  const stretched = stretchShare(grid, config.movement, config.vertical, bg);
   const imageAspect = pack.width / pack.height;
   const zone = safeZone(imageAspect, config);
   const report = checkSafeZone(data, info.width, info.height, zone, nearDepth);
@@ -122,7 +125,7 @@ for (const pack of packs) {
   }
   if (zoomOut > 1 + WARN_ZOOM_OUT) problems.push("big blurred bands: outpaint this image");
   if (stretched > SAFE_STRETCH_SHARE) problems.push(`depth stretches ${pct(stretched)} at full tilt: lower movement to ${safeMove.toFixed(3)}`);
-  const moveText = `movement ${config.movement.toFixed(3)} (safe up to ${safeMove.toFixed(3)}${safeMove >= MAX_MOVEMENT ? ", the max" : ""})`;
+  const moveText = `movement ${config.movement.toFixed(3)} (safe up to ${safeMove.toFixed(3)}${safeMove >= maxMovement(bg) ? ", the max" : ""}${bg ? ", bg layer" : ""})`;
   const line = `${pack.id.padEnd(22)} ${moveText} · ${fitText}`;
   if (!problems.length) {
     console.log(`  ok    ${line}`);

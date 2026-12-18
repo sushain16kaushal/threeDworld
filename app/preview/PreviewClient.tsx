@@ -22,10 +22,14 @@ import { SAFE_STRETCH_SHARE, depthGrid, safeMovement, stretchShare } from "@/lib
  * dashboard also passes the files (ImageKit URLs) and the saved config.
  */
 export type EditorPack = PackInfo & {
-  files?: { image: string; depth: string; thumb: string };
+  files?: { image: string; depth: string; thumb: string; bg?: string | null; loop?: string | null };
   config?: WallpaperConfig;
 };
 const filesOf = (p: EditorPack) => p.files ?? packFiles(p.id);
+/** The pack's background layer (bg.webp), if it has one. */
+const bgOf = (p: EditorPack) => (p.files ? (p.files.bg ?? null) : p.bg ? packFiles(p.id).bg : null);
+/** The pack's video loop (loop.mp4), if it has one. */
+const loopOf = (p: EditorPack) => (p.files ? (p.files.loop ?? null) : p.loop ? packFiles(p.id).loop : null);
 
 /** config.json as exported: rounded so the numbers are easy to read and copy. */
 const toExportJson = (c: WallpaperConfig) =>
@@ -34,9 +38,12 @@ const toExportJson = (c: WallpaperConfig) =>
       movement: +c.movement.toFixed(3),
       zoom: +c.zoom.toFixed(3),
       smoothing: +c.smoothing.toFixed(2),
+      spring: +c.spring.toFixed(2),
       autoSway: c.autoSway,
       vertical: +c.vertical.toFixed(2),
       sensitivity: +c.sensitivity.toFixed(2),
+      focusDepth: +c.focusDepth.toFixed(2),
+      dof: +c.dof.toFixed(2),
       sheen: +c.sheen.toFixed(2),
       glow: +c.glow.toFixed(2),
       fog: +c.fog.toFixed(2),
@@ -46,6 +53,24 @@ const toExportJson = (c: WallpaperConfig) =>
       leaves: +c.leaves.toFixed(2),
       fireflies: +c.fireflies.toFixed(2),
       stars: +c.stars.toFixed(2),
+      light: +c.light.toFixed(2),
+      ripple: +c.ripple.toFixed(2),
+      dust: +c.dust.toFixed(2),
+      drift: +c.drift.toFixed(2),
+      spin: +c.spin.toFixed(2),
+      spinArea: c.spinArea.map((v) => +v.toFixed(3)),
+      spinAngle: Math.round(c.spinAngle),
+      fall: +c.fall.toFixed(2),
+      fallArea: c.fallArea.map((v) => +v.toFixed(3)),
+      flicker: +c.flicker.toFixed(2),
+      traffic: +c.traffic.toFixed(2),
+      flare: +c.flare.toFixed(2),
+      flareAt: c.flareAt.map((v) => +v.toFixed(3)),
+      glass: +c.glass.toFixed(2),
+      glassArea: c.glassArea.map((v) => +v.toFixed(3)),
+      wind: +c.wind.toFixed(2),
+      windArea: c.windArea.map((v) => +v.toFixed(3)),
+      petals: +c.petals.toFixed(2),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -98,17 +123,88 @@ const HOLD_CENTER = { x: 0, y: 0 };
 const HOLDS = { live: null, center: HOLD_CENTER, left: HOLD_LEFT, right: HOLD_RIGHT } as const;
 type Hold = keyof typeof HOLDS;
 
-type EffectKey = "sheen" | "glow" | "fog" | "rain" | "surf" | "sparkle" | "leaves" | "fireflies" | "stars";
+type EffectKey =
+  | "sheen"
+  | "light"
+  | "flare"
+  | "glow"
+  | "flicker"
+  | "fog"
+  | "drift"
+  | "dust"
+  | "rain"
+  | "glass"
+  | "surf"
+  | "sparkle"
+  | "ripple"
+  | "fall"
+  | "spin"
+  | "traffic"
+  | "wind"
+  | "leaves"
+  | "petals"
+  | "fireflies"
+  | "stars";
+
+/** Effects that animate all the time (fx=0 turns them off, for frames that don't depend on time). */
+const ANIMATED: EffectKey[] = [
+  "glow",
+  "flicker",
+  "fog",
+  "drift",
+  "dust",
+  "rain",
+  "glass",
+  "surf",
+  "sparkle",
+  "ripple",
+  "fall",
+  "spin",
+  "traffic",
+  "wind",
+  "leaves",
+  "petals",
+  "fireflies",
+  "stars",
+];
+const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
+
+/** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "flareAt";
+type MapMode = "focus" | "subject" | PlaceKey;
+const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
+  spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
+  fallArea: { effect: "fall", button: "Draw waterfall", hint: "Drag a box around the falling water." },
+  glassArea: { effect: "glass", button: "Draw glass", hint: "Drag a box over the glass the rain runs down." },
+  windArea: {
+    effect: "wind",
+    button: "Draw wind",
+    hint: "Drag a box over what the wind moves: loose hair, a dress, grass, leaves. Its edges stay put, the middle sways most.",
+  },
+  flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
+};
 
 /** Effect sliders (0..1): config key, label, and what it does (shown on hover). */
 const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "sheen", label: "Light sweep", help: "A band of light on near objects that follows the tilt" },
+  { key: "light", label: "Tilt light", help: "Surfaces catch a light that swings with the tilt, and highlights slide over shiny ones" },
+  { key: "flare", label: "Lens flare", help: "A glow and lens ghosts from the sun or moon (Place light), swinging against the tilt" },
   { key: "glow", label: "Neon glow", help: "Bright neon lights slowly pulse" },
+  { key: "flicker", label: "Flicker", help: "Neon signs now and then glitch, warm lamps flicker like flames" },
   { key: "fog", label: "Fog", help: "Haze drifting through the far distance" },
+  { key: "drift", label: "Sky drift", help: "The far sky slowly billows: clouds, nebulae" },
+  { key: "dust", label: "Floating dust", help: "Soft out-of-focus specks just in front of the scene, moving the most with the tilt" },
   { key: "rain", label: "Rain", help: "Rain streaks, hidden behind near objects" },
+  { key: "glass", label: "Rain on glass", help: "Drops run down the glass (Draw glass) and bend the view behind" },
   { key: "surf", label: "Incoming waves", help: "Bands of light roll in over glowing water, far to near" },
   { key: "sparkle", label: "Sparkle", help: "Glints twinkle and drift on glowing water" },
+  { key: "ripple", label: "Ripples", help: "Water ripples, and bright reflections on it glitter" },
+  { key: "fall", label: "Waterfall", help: "The water in the box (Draw waterfall) falls, with streaks of foam" },
+  { key: "spin", label: "Disk spin", help: "The disk (Draw disk) turns, its inner part faster. Higher = faster" },
+  { key: "traffic", label: "Sky traffic", help: "Lights of flying cars cross the far city, behind the buildings" },
+  { key: "wind", label: "Wind", help: "Hair, cloth, grass or leaves in the box (Draw wind) sway, with gusts" },
   { key: "leaves", label: "Falling leaves", help: "Autumn leaves tumble down at three depths, behind near objects" },
+  { key: "petals", label: "Sakura petals", help: "Pink cherry blossom petals drift down at three depths, behind near objects" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
@@ -141,14 +237,18 @@ export default function PreviewClient({
   /** Stress test: tint stretched pixels, and optionally hold the tilt at full left/right. */
   const [stress, setStress] = useState(false);
   const [hold, setHold] = useState<Hold>("live");
-  /** Animated effects (glow, fog, rain, surf, sparkle, leaves, fireflies, stars) off: frames that don't depend on time. */
+  /** Animated effects (ANIMATED) off: frames that don't depend on time. */
   const [noFx, setNoFx] = useState(false);
+  /** Use the pack's background layer, when it has one (off: compare with the stretched gaps). */
+  const [useBg, setUseBg] = useState(true);
+  /** Play the pack's video loop, when it has one (off: the still image). */
+  const [useLoop, setUseLoop] = useState(true);
   /** Screen shape the wallpaper is framed for (desktop only: a phone uses its own screen). */
   const [deviceId, setDeviceId] = useState<DeviceId>("9x20");
   const [lockOverlay, setLockOverlay] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(false);
   /** What dragging on the crop map does: move the focus point, or draw the subject box. */
-  const [mapMode, setMapMode] = useState<"focus" | "subject">("focus");
+  const [mapMode, setMapMode] = useState<MapMode>("focus");
   /** The wallpaper area's real width / height, for the crop map. */
   const frameRef = useRef<HTMLDivElement>(null);
   const [screenAspect, setScreenAspect] = useState(1080 / 2400);
@@ -165,7 +265,7 @@ export default function PreviewClient({
 
   // Links can open a pack on a screen shape: /preview?pack=water-wave&screen=9x21&safe=1
   // Also: tilt=center|left|right holds the tilt, stress=1, lock=1, fx=0 (animated effects off),
-  // clean=1 (no UI: used to render the reference frames for Android).
+  // bg=0 (no background layer), loop=0 (the still, not the video loop), clean=1 (no UI: used to render the reference frames for Android).
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const pack = q.get("pack");
@@ -179,6 +279,8 @@ export default function PreviewClient({
       const tilt = q.get("tilt");
       if (tilt === "left" || tilt === "right" || tilt === "center") setHold(tilt);
       if (q.get("fx") === "0") setNoFx(true);
+      if (q.get("bg") === "0") setUseBg(false);
+      if (q.get("loop") === "0") setUseLoop(false);
       if (q.get("clean") === "1") setCleanView(true);
     });
   }, [packs]);
@@ -188,11 +290,18 @@ export default function PreviewClient({
   // Over the defaults again: state kept from before a key was added (Fast Refresh) lacks it.
   const config = useMemo(() => ({ ...DEFAULT_CONFIG, ...stored }), [stored]);
   const files = active ? filesOf(active) : null;
+  const packBg = active ? bgOf(active) : null;
+  const bgUrl = useBg ? packBg : null;
+  const hasBg = bgUrl != null;
+  const packLoop = active ? loopOf(active) : null;
   const depthSamples = useDepthSamples(files?.depth);
   // Stress test numbers from the depth map (lib/stretch.ts).
   const grid = useMemo(() => depthSamples && depthGrid(depthSamples.data, depthSamples.w, depthSamples.h), [depthSamples]);
-  const stretched = useMemo(() => grid && stretchShare(grid, config.movement, config.vertical), [grid, config.movement, config.vertical]);
-  const safeMove = useMemo(() => grid && safeMovement(grid, config.vertical), [grid, config.vertical]);
+  const stretched = useMemo(
+    () => grid && stretchShare(grid, config.movement, config.vertical, hasBg),
+    [grid, config.movement, config.vertical, hasBg],
+  );
+  const safeMove = useMemo(() => grid && safeMovement(grid, config.vertical, undefined, hasBg), [grid, config.vertical, hasBg]);
 
   // ---- Load each pack's config.json the first time it's shown ----
   useEffect(() => {
@@ -282,6 +391,10 @@ export default function PreviewClient({
   const zone = safeZone(imageAspect, config);
   const [sx0, sy0, sx1, sy1] = config.subject;
   const subjectRect: Rect = { x: sx0, y: sy0, w: sx1 - sx0, h: sy1 - sy0 };
+  /** Effect areas on the crop map: those of the effects that are on, and the one being placed. */
+  const places: MapPlace[] = (Object.keys(PLACES) as PlaceKey[])
+    .filter((key) => config[PLACES[key].effect] > 0 || mapMode === key)
+    .map((key) => ({ key, value: config[key], angle: key === "spinArea" ? config.spinAngle : 0 }));
   const safeReport = depthSamples && checkSafeZone(depthSamples.data, depthSamples.w, depthSamples.h, zone);
   /** The safe zone on this screen at rest, as fractions of the wallpaper area. */
   const zoneOnScreen: Rect = {
@@ -306,8 +419,10 @@ export default function PreviewClient({
           className="absolute inset-0"
           imageUrl={files.image}
           depthUrl={files.depth}
+          bgUrl={bgUrl}
+          loopUrl={useLoop ? packLoop : null}
           imageAspect={imageAspect}
-          config={noFx ? { ...config, glow: 0, fog: 0, rain: 0, surf: 0, sparkle: 0, leaves: 0, fireflies: 0, stars: 0 } : config}
+          config={noFx ? { ...config, ...ANIMATED_OFF } : config}
           motion={motion}
           showDepth={showDepth}
           stress={stress}
@@ -445,11 +560,14 @@ export default function PreviewClient({
                   depth={depthSamples}
                   focus={{ x: config.focusX, y: config.focusY }}
                   mode={mapMode}
+                  places={places}
                   onFocus={(focusX, focusY) => updateConfig({ focusX, focusY })}
                   onSubject={(subject) => {
                     updateConfig({ subject });
                     setMapMode("focus");
                   }}
+                  onPlace={(key, value) => updateConfig({ [key]: value })}
+                  onPlaced={() => setMapMode("focus")}
                 />
                 <div className="min-w-0 flex-1 text-xs text-white/60">
                   <p>
@@ -472,7 +590,9 @@ export default function PreviewClient({
                   <p className="mt-2">
                     {mapMode === "subject"
                       ? "Drag a box on the map around everything that must stay on screen."
-                      : "Click or drag on the map to centre the crop on the subject."}
+                      : mapMode !== "focus"
+                        ? PLACES[mapMode].hint
+                        : "Click or drag on the map to centre the crop on the subject."}
                   </p>
                   {crop.clamped && (
                     <p className="mt-2 text-amber-200/90">
@@ -555,6 +675,17 @@ export default function PreviewClient({
                 onChange={(smoothing) => updateConfig({ smoothing })}
               />
               <Slider
+                label="Spring"
+                hint="0 = off"
+                title="Momentum: the picture swings a little past where the tilt stops and settles back. Higher = bouncier"
+                value={config.spring}
+                min={0}
+                max={1}
+                step={0.05}
+                digits={2}
+                onChange={(spring) => updateConfig({ spring })}
+              />
+              <Slider
                 label="Up/down tilt"
                 hint="0 = left/right only"
                 value={config.vertical}
@@ -573,6 +704,28 @@ export default function PreviewClient({
                 step={0.1}
                 digits={1}
                 onChange={(sensitivity) => updateConfig({ sensitivity })}
+              />
+              <Slider
+                label="Focus depth"
+                hint="stays still"
+                title="The depth that stays still while the rest moves around it: set it to the subject's grey level in the depth map (0 = far, 1 = near). Away from 0.5 needs more Zoom."
+                value={config.focusDepth}
+                min={0}
+                max={1}
+                step={0.01}
+                digits={2}
+                onChange={(focusDepth) => updateConfig({ focusDepth })}
+              />
+              <Slider
+                label="Depth blur"
+                hint="0 = off"
+                title="Depth of field: what's nearer or farther than Focus depth goes soft, like a camera focused on the subject"
+                value={config.dof}
+                min={0}
+                max={1}
+                step={0.05}
+                digits={2}
+                onChange={(dof) => updateConfig({ dof })}
               />
               <Toggle label="Auto-sway" checked={config.autoSway} onChange={(autoSway) => updateConfig({ autoSway })} />
               <Toggle label="Show depth map" checked={showDepth} onChange={setShowDepth} />
@@ -604,6 +757,13 @@ export default function PreviewClient({
 
             <Section title="Stress test">
               <Toggle label="Show stretched pixels (red)" checked={stress} onChange={setStress} />
+              {packBg ? (
+                <Toggle label="Background layer (fills the gaps)" checked={useBg} onChange={setUseBg} />
+              ) : (
+                <p className="mb-2 text-xs text-white/50">
+                  No background layer: <span className="font-mono">npm run bg</span> paints one, so tilting can go further.
+                </p>
+              )}
               <div className="mb-2 flex gap-2">
                 {(["live", "center", "left", "right"] as const).map((h) => (
                   <PanelButton key={h} onClick={() => setHold(h)} active={hold === h}>
@@ -622,11 +782,15 @@ export default function PreviewClient({
                   </p>
                   {Math.abs(safeMove - config.movement) > 0.0005 && (
                     <button
-                      onClick={() => updateConfig({ movement: safeMove, zoom: Math.max(config.zoom, minZoom(safeMove)) })}
+                      onClick={() =>
+                        updateConfig({ movement: safeMove, zoom: Math.max(config.zoom, minZoom(safeMove, config.focusDepth)) })
+                      }
                       className="mt-1 underline hover:text-white"
                     >
                       Use {safeMove.toFixed(3)}
-                      {minZoom(safeMove) > config.zoom ? ` (and Zoom ${minZoom(safeMove).toFixed(3)})` : ""}
+                      {minZoom(safeMove, config.focusDepth) > config.zoom
+                        ? ` (and Zoom ${minZoom(safeMove, config.focusDepth).toFixed(3)})`
+                        : ""}
                     </button>
                   )}
                 </div>
@@ -635,6 +799,7 @@ export default function PreviewClient({
             </div>
             <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1 2xl:col-start-3 2xl:row-span-1">
             <Section title="Effects">
+              {packLoop && <Toggle label="Video loop (loop.mp4)" checked={useLoop} onChange={setUseLoop} />}
               <div className="grid grid-cols-2 gap-x-4">
                 {EFFECTS.map((fx) => (
                   <Slider
@@ -650,7 +815,36 @@ export default function PreviewClient({
                   />
                 ))}
               </div>
-              <p className="text-xs text-white/40" title="Glow, fog, rain, waves, sparkle, leaves, fireflies and stars animate all the time, so they use more battery on a phone.">
+              {config.spin > 0 && (
+                <Slider
+                  label="Disk angle"
+                  hint="+ = clockwise"
+                  title="Turns the spin disk to match the one in the picture"
+                  value={config.spinAngle}
+                  min={-90}
+                  max={90}
+                  step={1}
+                  digits={0}
+                  onChange={(spinAngle) => updateConfig({ spinAngle })}
+                />
+              )}
+              {(Object.keys(PLACES) as PlaceKey[]).some((key) => config[PLACES[key].effect] > 0) && (
+                <div className="mb-3">
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(PLACES) as PlaceKey[])
+                      .filter((key) => config[PLACES[key].effect] > 0)
+                      .map((key) => (
+                        <PanelButton key={key} active={mapMode === key} onClick={() => setMapMode(mapMode === key ? "focus" : key)}>
+                          {mapMode === key ? "Cancel" : PLACES[key].button}
+                        </PanelButton>
+                      ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-white/50">
+                    {mapMode !== "focus" && mapMode !== "subject" ? PLACES[mapMode].hint + " On the map under Framing." : "Blue on the map under Framing = where these happen."}
+                  </p>
+                </div>
+              )}
+              <p className="text-xs text-white/40" title="All but Light sweep, Tilt light and Lens flare animate all the time, so they use more battery on a phone.">
                 0 = off.
               </p>
             </Section>
@@ -725,9 +919,14 @@ function CropMap(props: {
   subject: Rect | null;
   depth: DepthSamples | null;
   focus: { x: number; y: number };
-  mode: "focus" | "subject";
+  mode: MapMode;
+  places: MapPlace[];
   onFocus: (x: number, y: number) => void;
   onSubject: (box: [number, number, number, number]) => void;
+  /** An effect's area (a box) or point (the flare's light), while placing it. */
+  onPlace: (key: PlaceKey, value: [number, number, number, number] | [number, number]) => void;
+  /** The pointer was let go after placing. */
+  onPlaced: () => void;
 }) {
   const { view, reach, center } = props.crop;
   const { zone, depth, subject } = props;
@@ -783,19 +982,24 @@ function CropMap(props: {
       y: c(bounds.y + ((e.clientY - r.top) / r.height) * bounds.h),
     };
   };
+  const { mode } = props;
+  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea";
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = uvAt(e);
-    if (props.mode === "subject") setDrawing({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    if (drawsBox) setDrawing({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    else if (mode === "flareAt") props.onPlace(mode, [p.x, p.y]);
     else props.onFocus(p.x, p.y);
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.buttons) return;
     const p = uvAt(e);
-    if (props.mode === "subject") setDrawing((d) => d && { ...d, x1: p.x, y1: p.y });
+    if (drawsBox) setDrawing((d) => d && { ...d, x1: p.x, y1: p.y });
+    else if (mode === "flareAt") props.onPlace(mode, [p.x, p.y]);
     else props.onFocus(p.x, p.y);
   };
   const onUp = () => {
+    if (mode === "flareAt") props.onPlaced();
     if (!drawing) return;
     const box: [number, number, number, number] = [
       Math.min(drawing.x0, drawing.x1),
@@ -804,16 +1008,22 @@ function CropMap(props: {
       Math.max(drawing.y0, drawing.y1),
     ];
     setDrawing(null);
-    if (box[2] - box[0] > 0.02 && box[3] - box[1] > 0.02) props.onSubject(box);
+    if (box[2] - box[0] <= 0.02 || box[3] - box[1] <= 0.02) return;
+    if (mode === "subject") props.onSubject(box);
+    else if (mode !== "focus" && mode !== "flareAt") {
+      props.onPlace(mode, box);
+      props.onPlaced();
+    }
   };
-  const shownSubject: Rect | null = drawing
-    ? {
-        x: Math.min(drawing.x0, drawing.x1),
-        y: Math.min(drawing.y0, drawing.y1),
-        w: Math.abs(drawing.x1 - drawing.x0),
-        h: Math.abs(drawing.y1 - drawing.y0),
-      }
-    : subject;
+  const drawn: Rect | null = drawing && {
+    x: Math.min(drawing.x0, drawing.x1),
+    y: Math.min(drawing.y0, drawing.y1),
+    w: Math.abs(drawing.x1 - drawing.x0),
+    h: Math.abs(drawing.y1 - drawing.y0),
+  };
+  const shownSubject: Rect | null = mode === "subject" && drawn ? drawn : subject;
+  /** The image's height in units of its width, to draw the disk round on screen. */
+  const tall = 1 / props.imageAspect;
 
   const centerAt = pos(center.x, center.y);
   const focusAt = pos(props.focus.x, props.focus.y);
@@ -864,10 +1074,25 @@ function CropMap(props: {
           strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke"
         />
+        {/* Effect areas (sky blue): the disk as it turns, the waterfall, glass and wind boxes. */}
+        {props.places.map(({ key, value, angle }) => {
+          if (key === "flareAt") return null;
+          const [x0, y0, x1, y1] = drawn && mode === key ? [drawn.x, drawn.y, drawn.x + drawn.w, drawn.y + drawn.h] : value;
+          const style = { fill: "rgb(56 189 248 / 0.12)", stroke: "rgb(56 189 248)", strokeWidth: 1.5, vectorEffect: "non-scaling-stroke" as const };
+          if (key !== "spinArea") return <rect key={key} x={x0} y={y0} width={x1 - x0} height={y1 - y0} {...style} />;
+          return <path key={key} d={diskPath(x0, y0, x1, y1, angle, tall)} {...style} />;
+        })}
+        {drawn && mode !== "subject" && mode !== "spinArea" && <rect {...rectAttrs(drawn)} fill="none" stroke="rgb(56 189 248)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
       </svg>
       {/* Where the crop is centred, and the requested focus point if it had to be clamped. */}
       <Dot x={centerAt.x} y={centerAt.y} className="bg-white" />
       {props.crop.clamped && <Dot x={focusAt.x} y={focusAt.y} className="bg-amber-300/80" />}
+      {props.places
+        .filter((p) => p.key === "flareAt")
+        .map(({ value: [x, y] }) => {
+          const at = pos(x, y);
+          return <Dot key="flareAt" x={at.x} y={at.y} className="bg-sky-300" />;
+        })}
     </div>
   );
 }
@@ -888,6 +1113,28 @@ function SafeZoneSummary({ report }: { report: ReturnType<typeof checkSafeZone> 
 }
 
 const rectAttrs = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: r.y, width: r.w, height: r.h });
+
+/** An effect's area or point, for the crop map. angle: the spin disk's, in degrees (+ = clockwise). */
+type MapPlace = { key: PlaceKey; value: number[]; angle: number };
+
+/**
+ * The spin disk as an SVG path in image UV: the ellipse in the box [x0, y0, x1, y1], turned by
+ * `angle` degrees on screen (`tall` = image height / width, so the turn is round on screen).
+ * Same shape as toDisk() in parallax.frag.
+ */
+function diskPath(x0: number, y0: number, x1: number, y1: number, angle: number, tall: number) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const rx = (x1 - x0) / 2, ry = ((y1 - y0) / 2) * tall;
+  const a = (angle * Math.PI) / 180;
+  const points = Array.from({ length: 48 }, (_, i) => {
+    const t = (i / 48) * 2 * Math.PI;
+    const px = rx * Math.cos(t), py = ry * Math.sin(t);
+    const x = cx + px * Math.cos(a) - py * Math.sin(a);
+    const y = cy + (px * Math.sin(a) + py * Math.cos(a)) / tall;
+    return `${x.toFixed(4)} ${y.toFixed(4)}`;
+  });
+  return `M${points.join("L")}Z`;
+}
 
 function Dot({ x, y, className }: { x: number; y: number; className: string }) {
   return (

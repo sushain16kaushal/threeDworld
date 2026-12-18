@@ -15,14 +15,20 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `movement` | `0.07` | 0 – 0.12 | How far pixels shift at full tilt, in UV units (0.07 = 7% of the image). Per wallpaper up to its safe limit: `npm run check:safe` |
 | `zoom` | `1.09` | ≥ 1 | Scales the image up so the shifted edges stay off-screen. 1 = no zoom |
 | `smoothing` | `0.1` | 0 – 1 | Easing per frame at 60 fps. Lower = smoother and slower |
+| `spring` | `0` | 0 – 1 | 0 = plain easing. Above 0 the motion is a damped spring: quicker to start, swings a little past where the tilt stops and settles back (0.5 ≈ 9% overshoot), never past full tilt. Higher = bouncier |
 | `vertical` | `0.2` | 0 – 1 | Share of movement used for up/down tilt. 0 = left/right only |
 | `autoSway` | `true` | true / false | Slow automatic figure-of-eight motion when there has been no input for a while |
 | `sensitivity` | `1.5` | 0.5 – 3 | How little you tilt for the full effect: full at 8° / sensitivity (1.5 ≈ 5.3°). Stronger feel, same pixel shift, so nothing more breaks |
+| `focusDepth` | `0.5` | 0 – 1 | The depth that stays still (0 = far, 1 = near). Set it to the subject's grey level in depth.png: the subject stays put and the world turns around it. Away from 0.5 needs more zoom (see the edge rule) |
 
-### Static effect (runs only when you tilt)
+### Static effects (don't animate)
 | Parameter | Default | Range | What it does |
 |---|---|---|---|
-| `sheen` | `0.5` | 0 – 1 | Light sweep over near objects that follows the tilt |
+| `sheen` | `0.5` | 0 – 1 | Light sweep over near objects that follows the tilt (moves only when you tilt) |
+| `dof` | `0` | 0 – 1 | Depth of field: what's nearer or farther than `focusDepth` goes soft, like a camera focused on the subject. 9 image reads per pixel while on |
+| `light` | `0` | 0 – 1 | Tilt light: surfaces (from the depth map's slope) catch a light that swings with the tilt, highlights slide over shiny ones. Outlines left alone |
+| `flare` | `0` | 0 – 1 | Lens flare from the sun / moon at `flareAt`: a glow and lens ghosts that swing against the tilt |
+| `flareAt` | `[0.5, 0.2]` | 2 × 0 – 1 | `[x, y]` from the top-left: where the flare's light is (preview: Place light) |
 
 ### Animated effects (always running, use battery)
 | Parameter | Default | Range | What it does |
@@ -35,11 +41,26 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `leaves` | `0` | 0 – 1 | Autumn leaves tumbling down at three depths, hidden behind near objects |
 | `fireflies` | `0` | 0 – 1 | Glowing dots that wander and blink, brighter in shadow, not over the open sky |
 | `stars` | `0` | 0 – 1 | Stars in the dark far sky twinkle, plus a shooting star every 8 s |
+| `ripple` | `0` | 0 – 1 | Water ripples, and bright reflections on it (a moon path) glitter |
+| `dust` | `0` | 0 – 1 | Soft out-of-focus specks just in front of the scene, moving the most with the tilt |
+| `drift` | `0` | 0 – 1 | The far sky (clouds, nebulae) slowly billows |
+| `spin` | `0` | 0 – 1 | The disk in `spinArea` turns, the inner part faster (a black hole's); dark pixels stay put. Higher = faster |
+| `spinArea` | `[0.2, 0.3, 0.8, 0.45]` | 4 numbers | The disk as an ellipse `[x0, y0, x1, y1]` before `spinAngle` turns it (preview: Draw disk) |
+| `spinAngle` | `0` | −90 – 90 | Turns the disk, degrees, + = clockwise |
+| `fall` | `0` | 0 – 1 | Waterfall: the white water inside `fallArea` falls, with streaks of foam |
+| `fallArea` | `[0.4, 0.4, 0.6, 0.7]` | 4 × 0 – 1 | Where `fall` happens (preview: Draw waterfall) |
+| `flicker` | `0` | 0 – 1 | Neon signs now and then glitch, warm lamps flicker like flames (not in the sky: moon and sun stay steady) |
+| `traffic` | `0` | 0 – 1 | Lights of flying cars crossing the far city, behind the buildings |
+| `glass` | `0` | 0 – 1 | Rain on glass: drops slide down over `glassArea` and bend the view behind |
+| `glassArea` | `[0, 0, 1, 1]` | 4 × 0 – 1 | Where the glass is (preview: Draw glass) |
+| `wind` | `0` | 0 – 1 | Wind: hair, cloth, grass and leaves inside `windArea` sway, with gusts. The box's edges stay put, its middle moves most |
+| `windArea` | `[0.3, 0.3, 0.7, 0.7]` | 4 × 0 – 1 | What `wind` moves (preview: Draw wind). Draw it over the loose part (hair below the head, a dress's hem), not the whole figure |
+| `petals` | `0` | 0 – 1 | Pink cherry blossom petals drift down at three depths, hidden behind near objects |
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
 |---|---|---|---|
-| `unlockZoom` | `0.1` | 0 – ~0.3 | Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off |
+| `unlockZoom` | `0.1` | 0 – ~0.3 | Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change), with depth: near things start a little larger than far ones. 0 = off |
 
 ### Framing
 | Parameter | Default | Range | What it does |
@@ -55,40 +76,91 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 > With fit "smart", the subject box is kept on screen on every phone; `npm run check:safe` shows how far each pack zooms out.
 
 > **Depth rule:** at full tilt, near objects uncover background the photo doesn't have and those pixels get stretched.
-> Keep the stretched share at or under 2% (`lib/stretch.ts`): `npm run check:safe` gives each wallpaper's safe movement,
+> Keep the stretched share at or under 2.5% (`lib/stretch.ts`): `npm run check:safe` gives each wallpaper's safe movement,
 > `--tune` applies it, and the preview's *Stress test* shows the stretched pixels in red.
+> A pack with a background layer (`bg.webp`, `npm run bg`) shows painted background in those gaps instead,
+> so only slopes count and its safe movement goes up to 0.16 (up to 0.12 without).
 
-> **Edge rule:** `movement × 0.5` must be ≤ `(1 − 1/zoom) / 2`, otherwise the edge pixels get stretched into view.
+> **Edge rule:** `movement × max(focusDepth, 1 − focusDepth)` (`movement × 0.5` at the default focus depth) must be ≤ `(1 − 1/zoom) / 2`, otherwise the edge pixels get stretched into view.
 > If you raise `movement`, raise `zoom` too. (`edgeCheck()` in `lib/motion.ts`)
 
 ---
 
 ## 2. Quick comparison (all wallpapers)
 
-| Wallpaper | movement | zoom | smoothing | vertical | sensitivity | autoSway | sheen | glow | fog | rain | surf | sparkle | leaves | fireflies | stars | unlockZoom |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| *Default* | 0.07 | 1.09 | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Cybercity Hovercar | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Cybercity Overlook | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Cybercity Skyline | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Cybercity Street | **0.045** | **1.058** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Cybercity Window | **0.04** | **1.052** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Nature Arch | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | **0.15** | 0 | 0 | 0 | 0 | 0 | **1** | 0.1 |
-| Nature Fox | **0.095** | **1.115** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | **0.8** | 0 | 0 | 0.1 |
-| Nature Lotus | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | **0.2** | 0 | 0 | 0 | 0 | 0 | 0 | 0.1 |
-| Nature Oak | 0.07 | **1.086** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | 0 | **0.5** | 0 | 0.1 |
-| Nature Stag | **0.085** | **1.103** | 0.1 | 0.2 | 1.5 | true | 0.5 | **0** | 0.4 | 0 | 0 | 0 | 0 | **1** | 0 | 0.1 |
-| Water Droplet | **0.05** | **1.063** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0 | 0 | 0 | 0.1 |
-| Water Raindrops | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.5** | 0 | 0 | 0 | 0.1 |
-| Water Shoreline | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0 | 0 | 0 | 0.1 |
-| Water Splash | **0.09** | **1.109** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | 0 | **0.4** | 0 | 0 | 0 | 0.1 |
-| Water Wave | **0.12** | **1.147** | 0.1 | 0.2 | 1.5 | true | 0.5 | 0.4 | 0.4 | 0 | **0.6** | **0.5** | 0 | 0 | 0 | 0.1 |
+### Motion
 
+| Wallpaper | movement | zoom | smoothing | spring | vertical | sensitivity | autoSway | focusDepth | dof | unlockZoom | bg layer |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| *Default* | 0.07 | 1.09 | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | no |
+| Anime Island | **0.065** | **1.08** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Rooftop | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Sakura | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Shrine | **0.085** | **1.103** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Station | **0.145** | **1.18** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Hovercar | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Overlook | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Skyline | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Street | **0.15** | **1.187** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Window | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Arch | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Fox | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Lotus | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Oak | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Stag | **0.13** | **1.16** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Astronaut | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Blackhole | **0.085** | **1.103** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Crystals | **0.095** | **1.115** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Nebula | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Window | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Droplet | **0.05** | **1.063** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Raindrops | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Shoreline | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Splash | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Wave | **0.11** | **1.18** | 0.1 | **0.5** | **0.45** | 1.5 | true | **0.34** | **0.7** | 0.1 | yes |
+
+**bg layer** = the pack has `bg.webp` (`npm run bg`): the gaps a tilt opens next to near objects show painted
+background, so movement can go up to 0.16 instead of 0.12.
+
+### Effects (only the ones that are on)
+
+| Wallpaper | Static (tilt only) | Animated |
+|---|---|---|
+| Anime Island | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.6 · dust 0.5 · drift 0.9 · fall 1 · wind 0.9 |
+| Anime Rooftop | sheen 0.7 · light 0.6 · flare 0.6 | glow 0.7 · fog 0.4 · stars 0.8 · flicker 0.7 · traffic 0.4 · wind 0.9 |
+| Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 |
+| Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 |
+| Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 |
+| Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 |
+| Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 |
+| Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 |
+| Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 |
+| Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 |
+| Nature Arch | sheen 0.7 · light 0.6 | fog 0.2 · stars 1 · dust 0.4 · drift 0.3 |
+| Nature Fox | sheen 0.7 · light 0.6 | fog 0.5 · leaves 1 · dust 0.5 · wind 0.8 |
+| Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 |
+| Nature Oak | sheen 0.7 · light 0.6 · flare 0.8 | fog 0.5 · fireflies 0.8 · dust 0.5 · drift 0.6 · wind 0.9 |
+| Nature Stag | sheen 0.7 · light 0.6 | fog 0.6 · fireflies 1 · dust 0.7 · wind 0.9 |
+| Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 |
+| Space Blackhole | sheen 0.7 · light 0.6 | glow 0.8 · fog 0.2 · stars 1 · dust 0.3 · drift 0.3 · spin 0.8 |
+| Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 |
+| Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 |
+| Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 |
+| Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 |
+| Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 |
+| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 |
+| Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 |
+| Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 |
 
 ### Framing per wallpaper
 
 | Wallpaper | fit | subject `[x0, y0, x1, y1]` |
 |---|---|---|
+| anime-island | smart | `[0.1, 0.2, 0.94, 0.72]` |
+| anime-rooftop | smart | `[0.25, 0.34, 0.73, 0.68]` |
+| anime-sakura | smart | `[0.14, 0.25, 0.63, 0.87]` |
+| anime-shrine | smart | `[0.15, 0.24, 0.85, 0.63]` |
+| anime-station | smart | `[0.2, 0.2, 0.79, 0.85]` |
 | cybercity-hovercar | smart | `[0, 0.457, 0.978, 1]` |
 | cybercity-overlook | smart | `[0.219, 0.409, 0.483, 0.809]` |
 | cybercity-skyline | cover | `[0, 0, 1, 0.839]` |
@@ -99,6 +171,11 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | nature-lotus | smart | `[0.03, 0.27, 0.97, 0.6]` |
 | nature-oak | smart | `[0.03, 0.21, 0.97, 0.67]` |
 | nature-stag | smart | `[0.17, 0.2, 0.88, 0.75]` |
+| space-astronaut | smart | `[0.176, 0.481, 0.654, 0.818]` |
+| space-blackhole | smart | `[0.102, 0.655, 0.808, 0.971]` |
+| space-crystals | smart | `[0.17, 0.19, 0.86, 0.71]` |
+| space-nebula | smart | `[0.458, 0.286, 0.553, 0.348]` |
+| space-window | cover | `[0, 0, 1, 0.836]` |
 | water-droplet | smart | `[0, 0.191, 0.834, 1]` |
 | water-raindrops | cover | `[0, 0, 1, 1]` |
 | water-shoreline | smart | `[0, 0.747, 0.398, 0.854]` |
@@ -109,178 +186,290 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 
 ## 3. Per wallpaper
 
+### Anime pack
+
+#### Anime Island
+`anime-island` · 887 × 1774 · background layer: yes · changed: movement, zoom, sheen, glow, fog, light, dust, drift, fall, fallArea, wind, windArea, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.065`** · **zoom `1.08`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.2`** · **fog `0.6`** · **dust `0.5`** · **drift `0.9`** · **fall `1`** · **fallArea `[0.31, 0.46, 0.46, 0.8]`** · **wind `0.9`** · **windArea `[0.04, 0.19, 0.42, 0.4]`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.1, 0.2, 0.94, 0.72]`** |
+
+#### Anime Rooftop
+`anime-rooftop` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, stars, light, flicker, traffic, flare, flareAt, wind, windArea, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.6`** · **flareAt `[0.72, 0.16]`** |
+| Animated effects | **glow `0.7`** · fog `0.4` · **stars `0.8`** · **flicker `0.7`** · **traffic `0.4`** · **wind `0.9`** · **windArea `[0.38, 0.35, 0.62, 0.44]`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.25, 0.34, 0.73, 0.68]`** |
+
+#### Anime Sakura
+`anime-sakura` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, leaves, light, dust, drift, flare, flareAt, wind, windArea, petals, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.8`** · **flareAt `[0.79, 0.46]`** |
+| Animated effects | **glow `0.3`** · **fog `0.5`** · **leaves `0.3`** · **petals `1`** · **dust `0.5`** · **drift `0.5`** · **wind `1`** · **windArea `[0.08, 0.28, 0.5, 0.82]`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.14, 0.25, 0.63, 0.87]`** |
+
+#### Anime Shrine
+`anime-shrine` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, fireflies, light, dust, wind, windArea, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.085`** · **zoom `1.103`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.3`** · **fog `0.6`** · **fireflies `1`** · **dust `0.7`** · **wind `0.8`** · **windArea `[0, 0, 0.62, 0.24]`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.15, 0.24, 0.85, 0.63]`** |
+
+#### Anime Station
+`anime-station` · 941 × 1670 · background layer: yes · changed: movement, zoom, sheen, glow, rain, light, flicker, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.145`** · **zoom `1.18`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.7`** · fog `0.4` · **rain `0.9`** · **flicker `0.8`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.2, 0.2, 0.79, 0.85]`** |
+
 ### Cybercity pack
 
 #### Cybercity Hovercar
-`cybercity-hovercar` · 941 × 1672 · changed: zoom
+`cybercity-hovercar` · 941 × 1672 · background layer: yes · changed: zoom, sheen, glow, fog, light, dust, flicker, traffic, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.7`** · **fog `0.5`** · **dust `0.4`** · **flicker `0.7`** · **traffic `0.9`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.457, 0.978, 1]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.457, 0.978, 1]`** |
 
 #### Cybercity Overlook
-`cybercity-overlook` · 941 × 1671 · changed: zoom
+`cybercity-overlook` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, drift, flicker, traffic, flare, flareAt, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.5`** · **flareAt `[0.82, 0.073]`** |
+| Animated effects | **glow `0.7`** · **fog `0.6`** · **stars `0.4`** · **drift `0.3`** · **flicker `0.7`** · **traffic `0.9`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.219, 0.409, 0.483, 0.809]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.219, 0.409, 0.483, 0.809]`** |
 
 #### Cybercity Skyline
-`cybercity-skyline` · 941 × 1672 · changed: movement, zoom
+`cybercity-skyline` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, flicker, traffic, fit, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.045`** · **zoom `1.058`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.5`** · **flicker `0.7`** · **traffic `0.9`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · subject `[0, 0, 1, 0.839]` |
+| Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · **subject `[0, 0, 1, 0.839]`** |
 
 #### Cybercity Street
-`cybercity-street` · 941 × 1672 · changed: movement, zoom
+`cybercity-street` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, flicker, traffic, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.045`** · **zoom `1.058`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.15`** · **zoom `1.187`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.4`** · **dust `0.4`** · **flicker `0.8`** · **traffic `0.7`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0, 0.558, 0.887]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0, 0.558, 0.887]`** |
 
 #### Cybercity Window
-`cybercity-window` · 941 × 1672 · changed: movement, zoom
+`cybercity-window` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, flicker, traffic, glass, glassArea, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.04`** · **zoom `1.052`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.7`** · **flicker `0.7`** · **traffic `0.8`** · **glass `0.9`** · **glassArea `[0.16, 0.04, 0.95, 0.78]`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.134, 0.11, 0.18, 0.309]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.134, 0.11, 0.18, 0.309]`** |
 
 ### Nature pack
 
 #### Nature Arch
-`nature-arch` · 887 × 1774 · changed: zoom, glow, fog, stars
+`nature-arch` · 887 × 1774 · background layer: yes · changed: zoom, sheen, glow, fog, stars, light, dust, drift, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | **glow `0`** · **fog `0.15`** · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · **stars `1`** |
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **fog `0.2`** · **stars `1`** · **dust `0.4`** · **drift `0.3`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.08, 0.22, 0.92, 0.69]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.08, 0.22, 0.92, 0.69]`** |
 
 #### Nature Fox
-`nature-fox` · 887 × 1774 · changed: movement, zoom, glow, leaves
+`nature-fox` · 887 × 1774 · background layer: yes · changed: movement, zoom, sheen, glow, fog, leaves, light, dust, wind, windArea, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.095`** · **zoom `1.115`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · **leaves `0.8`** · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **fog `0.5`** · **leaves `1`** · **dust `0.5`** · **wind `0.8`** · **windArea `[0, 0, 0.9, 0.28]`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.15, 0.22, 0.75, 0.64]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.15, 0.22, 0.75, 0.64]`** |
 
 #### Nature Lotus
-`nature-lotus` · 887 × 1774 · changed: zoom, glow, fog
+`nature-lotus` · 887 × 1774 · background layer: yes · changed: zoom, sheen, glow, fog, light, dust, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | **glow `0`** · **fog `0.2`** · rain `0` · surf `0` · sparkle `0` · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.2`** · **fog `0.3`** · **dust `0.6`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.03, 0.27, 0.97, 0.6]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.03, 0.27, 0.97, 0.6]`** |
 
 #### Nature Oak
-`nature-oak` · 887 × 1774 · changed: zoom, glow, fireflies
+`nature-oak` · 887 × 1774 · background layer: yes · changed: zoom, sheen, glow, fog, fireflies, light, dust, drift, flare, flareAt, wind, windArea, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · **fireflies `0.5`** · stars `0` |
+| Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.8`** · **flareAt `[0.61, 0.55]`** |
+| Animated effects | **fog `0.5`** · **fireflies `0.8`** · **dust `0.5`** · **drift `0.6`** · **wind `0.9`** · **windArea `[0, 0.2, 0.98, 0.58]`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.03, 0.21, 0.97, 0.67]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.03, 0.21, 0.97, 0.67]`** |
 
 #### Nature Stag
-`nature-stag` · 887 × 1774 · changed: movement, zoom, glow, fireflies
+`nature-stag` · 887 × 1774 · background layer: yes · changed: movement, zoom, sheen, glow, fog, fireflies, light, dust, wind, windArea, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.085`** · **zoom `1.103`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | **glow `0`** · fog `0.4` · rain `0` · surf `0` · sparkle `0` · leaves `0` · **fireflies `1`** · stars `0` |
+| Motion / camera | **movement `0.13`** · **zoom `1.16`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **fog `0.6`** · **fireflies `1`** · **dust `0.7`** · **wind `0.9`** · **windArea `[0.72, 0.58, 1, 0.82]`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.17, 0.2, 0.88, 0.75]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.17, 0.2, 0.88, 0.75]`** |
+
+### Space pack
+
+#### Space Astronaut
+`space-astronaut` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.7`** |
+| Animated effects | **glow `0.2`** · **stars `1`** · **dust `0.3`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.176, 0.481, 0.654, 0.818]`** |
+
+#### Space Blackhole
+`space-blackhole` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, drift, spin, spinArea, spinAngle, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.085`** · **zoom `1.103`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.8`** · **fog `0.2`** · **stars `1`** · **dust `0.3`** · **drift `0.3`** · **spin `0.8`** · **spinArea `[0.075, 0.275, 0.995, 0.495]`** · **spinAngle `16`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.102, 0.655, 0.808, 0.971]`** |
+
+#### Space Crystals
+`space-crystals` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, stars, light, dust, drift, flare, flareAt, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.095`** · **zoom `1.115`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.7`** · **flare `0.8`** · **flareAt `[0.39, 0.265]`** |
+| Animated effects | **glow `0.8`** · fog `0.4` · **stars `0.5`** · **dust `0.4`** · **drift `0.5`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.17, 0.19, 0.86, 0.71]`** |
+
+#### Space Nebula
+`space-nebula` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, drift, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.5`** · **fog `0.3`** · **stars `1`** · **dust `0.3`** · **drift `1`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.458, 0.286, 0.553, 0.348]`** |
+
+#### Space Window
+`space-window` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, fit, subject
+
+| Category | Parameters |
+|---|---|
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · **stars `1`** · **dust `0.3`** |
+| Intro | unlockZoom `0.1` |
+| Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · **subject `[0, 0, 1, 0.836]`** |
 
 ### Water pack
 
 #### Water Droplet
-`water-droplet` · 941 × 1672 · changed: movement, zoom, sparkle
+`water-droplet` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, sparkle, light, ripple, dust, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.05`** · **zoom `1.063`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.05`** · **zoom `1.063`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · fog `0.4` · **sparkle `0.8`** · **ripple `0.5`** · **dust `0.4`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.191, 0.834, 1]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.191, 0.834, 1]`** |
 
 #### Water Raindrops
-`water-raindrops` · 941 × 1672 · changed: movement, zoom, sparkle
+`water-raindrops` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, sparkle, light, glass, fit
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · fog `0.4` · **sparkle `0.8`** · **glass `1`** · glassArea `[0, 0, 1, 1]` |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · subject `[0, 0, 1, 1]` |
 
 #### Water Shoreline
-`water-shoreline` · 941 × 1671 · changed: movement, zoom, surf, sparkle
+`water-shoreline` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, surf, sparkle, stars, light, ripple, dust, drift, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · fog `0.4` · **surf `0.9`** · **sparkle `0.8`** · **stars `1`** · **ripple `0.9`** · **dust `0.3`** · **drift `0.3`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.747, 0.398, 0.854]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.747, 0.398, 0.854]`** |
 
 #### Water Splash
-`water-splash` · 941 × 1671 · changed: movement, zoom, sparkle
+`water-splash` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, sparkle, light, ripple, dust, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · surf `0` · **sparkle `0.4`** · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · fog `0.4` · **sparkle `0.8`** · **ripple `0.8`** · **dust `0.4`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0.155, 0.484, 0.85, 0.699]` |
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.155, 0.484, 0.85, 0.699]`** |
 
 #### Water Wave
-`water-wave` · 941 × 1672 · changed: movement, zoom, surf, sparkle
+`water-wave` · 941 × 1672 · background layer: yes · changed: movement, zoom, spring, vertical, focusDepth, dof, sheen, glow, surf, sparkle, stars, light, ripple, dust, flareAt, subject
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · vertical `0.2` · sensitivity `1.5` · autoSway `true` |
-| Static effect | sheen `0.5` |
-| Animated effects | glow `0.4` · fog `0.4` · rain `0` · **surf `0.6`** · **sparkle `0.5`** · leaves `0` · fireflies `0` · stars `0` |
+| Motion / camera | **movement `0.11`** · **zoom `1.18`** · smoothing `0.1` · **spring `0.5`** · **vertical `0.45`** · sensitivity `1.5` · autoSway `true` · **focusDepth `0.34`** · **dof `0.7`** |
+| Static effects | **sheen `0.7`** · **light `0.6`** |
+| Animated effects | **glow `0.6`** · fog `0.4` · **surf `0.9`** · **sparkle `0.8`** · **stars `0.5`** · **ripple `0.8`** · **dust `0.3`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · subject `[0, 0.098, 0.398, 0.821]` |
-
----
+| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.098, 0.398, 0.821]`** |
 
 ## 4. Fixed constants (same for every wallpaper, not in config.json)
 
@@ -295,12 +484,28 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `IDLE_MS` | `2000` | Input must be still this long before auto-sway starts |
 | `SWAY_FADE_MS` | `1500` | Time for auto-sway to fade fully in |
 | `UNLOCK_ZOOM_MS` | `900` | Length of the unlock-zoom animation |
+| `SPRING_SPEED` | `2` | Spring mode: natural frequency = SPRING_SPEED / the plain easing's time constant (from `smoothing`) |
+| `SOFT_KNEE` | `0.85` | Spring mode: the offset follows the spring as-is up to this, then eases towards full tilt without passing it |
 
 ### Shader (`public/shaders/parallax.frag`)
 | Constant | Value | What it does |
 |---|---|---|
-| `FOCUS` | `0.5` | Depth that stays still; nearer moves one way, farther the other |
-| `STEPS` | `12` | Depth layers checked per pixel. More = cleaner edges, fewer = faster (8 is fine on low-end phones) |
+| `STEPS` | `12` | Depth layers checked per pixel. More = fewer thin objects skipped at full tilt, fewer = faster (8 is fine on low-end phones) |
+| `REFINE` | `5` | Halvings of the layer where the march met the surface. Without them an edge between two layers is drawn two or three times in steps at full tilt |
+| `GAP_RAMP` | `0.007` | Gap fill: where a near object uncovers background the photo doesn't have, show the background this far (UV, ≈ 6 px) past the edge's depth ramp instead of stretching the edge |
+| `BG_TOP` | `0.92` | Background layer (`bg.webp`, `npm run bg`): a gap shows bg.webp at the background's own depth, up to this far up the edge's depth ramp, then fades to the ramp's own pixels so the object's outline stays crisp |
+| `DOF_SHARP`, `DOF_RAMP` | `0.06`, `0.6` | Depth of field: sharp within DOF_SHARP of focusDepth, then the blur grows in a straight line to full over DOF_RAMP |
+| `DOF_RADIUS` | `0.007` | Blur radius at full blur, in UV across the image (≈ 7 px on a 1024 px wide image) |
+| `DOF_BIAS` | `3.0` | Mip bias at full blur (× sqrt of the blur amount): blends the 9 reads into one soft disc |
+| `UNLOCK_DEPTH` | `1.0` | Unlock zoom in depth: near things start up to UNLOCK_DEPTH × unlockZoom × (1 − focusDepth) larger than the focus depth, far ones as much smaller, settling with the zoom |
+| `LIGHT_STEP` | `0.01` | Tilt light: the depth slope is measured this far (UV, ≈ 10 px) each way, wide enough that the 8-bit depth steps don't show as grain |
+| `LIGHT_RELIEF` | `0.35` | Tilt light: how much the slope turns a surface (more = deeper relief) |
+| `LIGHT_MAX_SLOPE` | `4.0` | Tilt light: steeper than this (or bending sharply) is an outline, not a surface, and is left unlit |
+| `SPIN_SPEED`, `SPIN_CYCLE`, `SPIN_INNER` | `0.1`, `1.0`, `0.7` | Disk spin: rad/s at the edge at spin 1 (faster inside, as 1 / r^1.5 down to SPIN_INNER of the radius), and the cross-fade cycle (s): short, so the two reads stay close |
+| `FALL_SPEED`, `FALL_CYCLE` | `0.07`, `0.8` | Waterfall: UV/s at fall 1, and the cross-fade cycle (s) |
+| `GLASS_DEPTH`, `GLASS_LENS` | `0.95`, `2.2` | Rain on glass: the pane's depth (moves like near objects), and how far a drop's lens reaches, in drop radii |
+| `FLARE_SWING` | `0.08` | Lens flare: how far (UV) the ghosts' line swings against the tilt |
+| `WIND_AMP` | `0.007` | Wind: the most a point in `windArea` moves at full strength, in UV across the image (≈ 6 px) |
 
 ### Depth generator (`scripts/depth/generate.mjs`, `npm run depth`)
 | Option | Default | What it does |
@@ -310,3 +515,14 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `--only` | — | Only images whose name contains this text, e.g. `--only street` |
 | `--reset-config` | off | Overwrite existing config.json files with the defaults |
 | Model | `onnx-community/depth-anything-v2-small` | Depth estimation model |
+
+### Background layer (`scripts/depth/background.mjs`, `npm run bg`)
+| Setting | Value | What it does |
+|---|---|---|
+| `BG_MOVEMENT` | `0.16` | The largest movement the painted area covers (`BG_MAX_MOVEMENT` in `lib/stretch.ts`) |
+| `REACH_X`, `REACH_Y` | `0.24`, `0.114` | How far behind an edge it paints per unit of depth step, as a share of the image width / height (room for spring overshoot, `vertical` and the unlock zoom) |
+| `MIN_STEP` | `0.04` | Smaller depth steps are slopes, not edges, and aren't painted |
+| `GROW` | `4` | px (at 512 px wide) added around the painted area, so soft outlines and loose hair go too |
+| `HOLE_REACH` | `4` | Holes the painted area encloses (the middle of a wide object) are painted too, so LaMa doesn't copy the object outwards: each pixel that's near at this many times the reach… |
+| `HOLE_RING`, `HOLE_STEP` | `12`, `0.1` | …and every hole that's within 0.1 as near as the inner 12 px of the painted ring around it (a planet's middle). Far holes (sky through an arch, a city through a window) stay |
+| Model | `Carve/LaMa-ONNX` (Apache-2.0) | LaMa inpainting at 512 px tiles on the CPU; `bg.webp` is 720 px wide |

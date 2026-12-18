@@ -7,10 +7,15 @@ import type { WallpaperConfig } from "@/lib/motion";
 /** Cache tag of everything the landing page shows. Admin changes expire it. */
 export const SITE_TAG = "site";
 
-type WallpaperRow = SiteWallpaper & {
+type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl"> & {
   imageFileId: string | null;
   depthFileId: string | null;
   thumbFileId: string | null;
+  // Missing (undefined) until migration 0002 has run.
+  bgUrl?: string | null;
+  bgFileId?: string | null;
+  loopUrl?: string | null;
+  loopFileId?: string | null;
 };
 
 const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
@@ -22,6 +27,8 @@ const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
   imageUrl: r.imageUrl,
   depthUrl: r.depthUrl,
   thumbUrl: r.thumbUrl,
+  bgUrl: r.bgUrl ?? null,
+  loopUrl: r.loopUrl ?? null,
   config: withDefaults(r.config),
   published: r.published,
   featured: r.featured,

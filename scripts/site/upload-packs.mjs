@@ -1,10 +1,18 @@
 /**
  * Puts the local packs (public/packs/<id>/) on the website: uploads image.webp, depth.png and
  * thumb.webp to ImageKit and adds a row to the `wallpapers` table with the pack's config.json.
+ * Also the optional layers index.json lists: bg.webp ("bg": true, the background layer) and
+ * loop.mp4 ("loop": true, a video loop).
  *
- *   npm run packs:upload                 every pack that isn't in the database yet
- *   npm run packs:upload -- water-wave   only these packs
- *   npm run packs:upload -- --force      upload again and overwrite the row (title, files, config)
+ *   npm run packs:upload                     every pack that isn't in the database yet
+ *   npm run packs:upload -- water-wave       only these packs
+ *   npm run packs:upload -- --force          upload again and overwrite the row (title, files, config)
+ *   npm run packs:upload -- --layers-only    only add or replace the optional layers of packs already
+ *                                            on the site, keeping their config (as tuned in the dashboard)
+ *   npm run packs:upload -- --config-only    only replace the config of packs already on the site with
+ *                                            their config.json (overwrites what the dashboard saved)
+ *
+ * The optional layers need their columns: run `npm run db:migrate` once first.
  *
  * New rows are published, in index.json order. After this, the admin dashboard is where
  * wallpapers are tuned, ordered and hidden; config.json in the repo is not read again.
@@ -28,6 +36,15 @@ if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see .en
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
+const layersOnly = args.includes("--layers-only");
+const configOnly = args.includes("--config-only");
+
+/** Optional files of a pack: the index.json flag, the file, and its columns in `wallpapers`. */
+const LAYERS = [
+  { flag: "bg", file: "bg.webp", type: "image/webp", url: "bg_url", fileId: "bg_file_id", name: "background layer" },
+  { flag: "loop", file: "loop.mp4", type: "video/mp4", url: "loop_url", fileId: "loop_file_id", name: "video loop" },
+];
+const COLUMNS = LAYERS.flatMap((l) => [l.url, l.fileId]);
 const only = args.filter((a) => !a.startsWith("--"));
 
 /** The part of the id before the first dash: cybercity-skyline → cybercity. */
@@ -84,17 +101,59 @@ const sql = postgres(process.env.DATABASE_URL, { ssl: "require", prepare: false 
 let changed = 0;
 try {
   const existing = new Set((await sql`select id from wallpapers`).map((r) => r.id));
+  // The optional layers need migration 0002.
+  const [{ n }] = await sql`
+    select count(*)::int as n from information_schema.columns
+    where table_schema = 'public' and table_name = 'wallpapers' and column_name in ${sql(COLUMNS)}`;
+  const canLayers = n === COLUMNS.length;
+  if (!canLayers && index.some((p) => LAYERS.some((l) => p[l.flag]))) {
+    console.log("The database has no columns for background layers and video loops yet: run npm run db:migrate to upload them too.");
+    if (layersOnly) process.exitCode = 1;
+  }
+  /** Uploads the pack's optional layers: column values, null where it has none (drops a stale one). */
+  const uploadLayers = async (pack, dir, folder) => {
+    const values = {};
+    for (const l of LAYERS) {
+      const up = pack[l.flag] ? await upload(path.join(dir, l.file), l.file, folder, l.type) : null;
+      values[l.url] = up?.url ?? null;
+      values[l.fileId] = up?.fileId ?? null;
+    }
+    return values;
+  };
   const [{ max }] = await sql`select coalesce(max(sort_order), -1) as max from wallpapers`;
   let order = max + 1;
 
   for (const pack of index) {
     if (only.length && !only.includes(pack.id)) continue;
+    const dir = path.join(PACKS, pack.id);
+    const folder = `${FOLDER}/${pack.id}`;
+    if (configOnly) {
+      if (!existing.has(pack.id)) {
+        console.log(`skip ${pack.id} (not on the site yet)`);
+        continue;
+      }
+      const config = JSON.parse(await readFile(path.join(dir, "config.json"), "utf8"));
+      await sql`update wallpapers set config = ${sql.json(config)}, updated_at = now() where id = ${pack.id}`;
+      console.log(`config for ${pack.id}`);
+      changed++;
+      continue;
+    }
+    if (layersOnly) {
+      const has = LAYERS.filter((l) => pack[l.flag]);
+      if (!canLayers || !has.length || !existing.has(pack.id)) {
+        if (canLayers) console.log(`skip ${pack.id} (${has.length ? "not on the site yet" : "no bg.webp or loop.mp4"})`);
+        continue;
+      }
+      const values = await uploadLayers(pack, dir, folder);
+      await sql`update wallpapers set ${sql(values)}, updated_at = now() where id = ${pack.id}`;
+      console.log(`${has.map((l) => l.name).join(" + ")} for ${pack.id}`);
+      changed++;
+      continue;
+    }
     if (existing.has(pack.id) && !force) {
       console.log(`skip ${pack.id} (already on the site, use --force to replace)`);
       continue;
     }
-    const dir = path.join(PACKS, pack.id);
-    const folder = `${FOLDER}/${pack.id}`;
     const [image, depth, thumb] = await Promise.all([
       upload(path.join(dir, "image.webp"), "image.webp", folder, "image/webp"),
       upload(path.join(dir, "depth.png"), "depth.png", folder, "image/png"),
@@ -115,6 +174,7 @@ try {
       thumb_file_id: thumb.fileId,
       config: sql.json(config),
     };
+    if (canLayers) Object.assign(row, await uploadLayers(pack, dir, folder));
     await sql`
       insert into wallpapers ${sql({ ...row, published: true, sort_order: order++ })}
       on conflict (id) do update set ${sql(row)}, updated_at = now()`;

@@ -57,7 +57,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/admin/wa
   if (existing.featured) return badRequest("Pick another hero wallpaper before deleting this one.");
 
   await deleteWallpaperRow(id);
-  await deleteFiles([existing.imageFileId, existing.depthFileId, existing.thumbFileId]);
+  await deleteFiles([existing.imageFileId, existing.depthFileId, existing.thumbFileId, existing.bgFileId, existing.loopFileId]);
   revalidateTag(SITE_TAG, { expire: 0 });
   return Response.json(await listAllWallpapers());
 }

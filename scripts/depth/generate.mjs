@@ -12,6 +12,9 @@
  *                pack, and again when the image's size changes (e.g. after outpainting it).
  *   thumb.webp   small thumbnail for the preview's wallpaper switcher (preview only)
  *
+ * Then run `npm run bg` for each pack's background layer (bg.webp): remaking the image or depth
+ * map here makes the old one stale, and the index stops listing it until it's remade.
+ *
  * It also writes /public/packs/index.json, the list of packs the preview shows.
  *
  * Model: Depth Anything V2 Small (onnx-community/depth-anything-v2-small),
@@ -25,7 +28,7 @@
  *   npm run depth -- --reset-config   also overwrite existing config.json with the defaults
  */
 
-import { readdir, mkdir, readFile, writeFile, access } from "node:fs/promises";
+import { readdir, mkdir, readFile, writeFile, access, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -43,9 +46,12 @@ const DEFAULT_CONFIG = {
   movement: 0.07,
   zoom: 1.09,
   smoothing: 0.1,
+  spring: 0,
   autoSway: true,
   vertical: 0.2,
   sensitivity: 1.5,
+  focusDepth: 0.5,
+  dof: 0,
   sheen: 0.5,
   glow: 0.4,
   fog: 0.4,
@@ -55,6 +61,24 @@ const DEFAULT_CONFIG = {
   leaves: 0,
   fireflies: 0,
   stars: 0,
+  light: 0,
+  ripple: 0,
+  dust: 0,
+  drift: 0,
+  spin: 0,
+  spinArea: [0.2, 0.3, 0.8, 0.45],
+  spinAngle: 0,
+  fall: 0,
+  fallArea: [0.4, 0.4, 0.6, 0.7],
+  flicker: 0,
+  traffic: 0,
+  flare: 0,
+  flareAt: [0.5, 0.2],
+  glass: 0,
+  glassArea: [0, 0, 1, 1],
+  wind: 0,
+  windArea: [0.3, 0.3, 0.7, 0.7],
+  petals: 0,
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,
@@ -109,6 +133,14 @@ function dilate(src, width, height, radius) {
 }
 
 const exists = (p) => access(p).then(() => true, () => false);
+
+/** bg.webp exists and is newer than the image and depth map it was painted from. */
+async function bgUpToDate(dir) {
+  const bg = path.join(dir, "bg.webp");
+  if (!(await exists(bg))) return false;
+  const t = (await stat(bg)).mtimeMs;
+  return t > (await stat(path.join(dir, "image.webp"))).mtimeMs && t > (await stat(path.join(dir, "depth.png"))).mtimeMs;
+}
 
 /** "cybercity-hovercar" -> "Cybercity Hovercar" */
 const toTitle = (id) => id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -214,7 +246,12 @@ async function writeIndex() {
     const ok = await Promise.all(required.map((f) => exists(path.join(dir, f))));
     if (!ok.every(Boolean)) continue;
     const { width, height } = await sharp(path.join(dir, "image.webp")).metadata();
-    packs.push({ id: e.name, title: toTitle(e.name), width, height });
+    const pack = { id: e.name, title: toTitle(e.name), width, height };
+    // The background layer (npm run bg): stale once the image or depth map is remade.
+    if (await bgUpToDate(dir)) pack.bg = true;
+    // A video loop (VIDEO_LOOPS.md), made outside this repo and put in the pack folder.
+    if (await exists(path.join(dir, "loop.mp4"))) pack.loop = true;
+    packs.push(pack);
   }
   packs.sort((a, b) => a.id.localeCompare(b.id));
   await writeFile(path.join(PACKS_DIR, "index.json"), JSON.stringify(packs, null, 2) + "\n");

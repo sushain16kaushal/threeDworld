@@ -24,7 +24,13 @@ export default function EditorClient() {
         title: w.published ? w.title : `${w.title} (hidden)`,
         width: w.width,
         height: w.height,
-        files: { image: originalUrl(w.imageUrl), depth: originalUrl(w.depthUrl), thumb: resizedUrl(w.thumbUrl, 200) },
+        files: {
+          image: originalUrl(w.imageUrl),
+          depth: originalUrl(w.depthUrl),
+          thumb: resizedUrl(w.thumbUrl, 200),
+          bg: w.bgUrl ? originalUrl(w.bgUrl) : null,
+          loop: w.loopUrl, // as uploaded (no image transformations on a video)
+        },
         config: w.config,
       })) ?? null,
     [wallpapers],

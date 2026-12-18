@@ -13,6 +13,12 @@ export type WallpaperConfig = {
   zoom: number;
   /** Per-frame easing factor at 60 fps, 0..1. Lower = smoother and slower. */
   smoothing: number;
+  /**
+   * 0 = plain easing (`smoothing` alone). Above 0 the offset moves like a spring at the same
+   * speed: it carries momentum, swings a little past where the tilt stops and settles back,
+   * so the picture feels like it has weight. Higher = bouncier. It never goes past full tilt.
+   */
+  spring: number;
   /** Gentle automatic motion when there's no input for a moment. */
   autoSway: boolean;
   /** Share of the movement used for up/down tilt, 0..1. 0 = left/right only. */
@@ -23,6 +29,18 @@ export type WallpaperConfig = {
    * so nothing more can break.
    */
   sensitivity: number;
+  /**
+   * The depth (0 = farthest, 1 = nearest) that stays still while everything else moves around
+   * it. Set it to the subject's depth (its grey level in depth.png) and the subject stays put
+   * while the world turns around it. 0.5 = mid-depth. Away from 0.5 the far or near side moves
+   * further, so it needs more zoom (minZoom).
+   */
+  focusDepth: number;
+  /**
+   * Depth of field, 0..1, 0 = off: what's nearer or farther than focusDepth goes soft, like a
+   * camera focused on the subject. Doesn't animate, but reads the image 9 times per blurred pixel.
+   */
+  dof: number;
   /** Effects, 0..1 each, 0 = off. sheen: light sweep on near objects that follows the tilt. */
   sheen: number;
   /** Neon lights pulse. Animates constantly (costs battery on a phone). */
@@ -41,7 +59,52 @@ export type WallpaperConfig = {
   fireflies: number;
   /** Stars in the dark far sky twinkle, plus a shooting star every 8 s. Animates constantly. */
   stars: number;
-  /** Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off. */
+  /**
+   * Surfaces catch a light that swings with the tilt (shading from the depth map), and a
+   * highlight slides over shiny ones. Changes only with the tilt, so it costs no battery at rest.
+   */
+  light: number;
+  /** Water ripples, and bright reflections on it (a moon path) glitter. Animates constantly. */
+  ripple: number;
+  /** Soft out-of-focus specks floating just in front of the scene. Animates constantly. */
+  dust: number;
+  /** The far sky slowly billows: clouds, nebulae. Animates constantly. */
+  drift: number;
+  /** The disk in spinArea turns, the inner part faster (a black hole's). Higher = faster. Animates constantly. */
+  spin: number;
+  /** The disk for `spin`, [x0, y0, x1, y1] (0..1, top-left origin) before spinAngle turns it. */
+  spinArea: [number, number, number, number];
+  /** Turns the spin disk, in degrees (-90..90), + = clockwise on screen. */
+  spinAngle: number;
+  /** Water inside fallArea falls (a waterfall), with streaks of foam. Animates constantly. */
+  fall: number;
+  /** Where `fall` happens, [x0, y0, x1, y1] (0..1, top-left origin). Only the light, white water in it moves. */
+  fallArea: [number, number, number, number];
+  /** Neon signs now and then glitch, warm lamps flicker like flames. Animates constantly. */
+  flicker: number;
+  /** Lights of flying cars crossing the far city, behind the buildings. Animates constantly. */
+  traffic: number;
+  /** Lens flare from the light at flareAt, swinging against the tilt. Changes only with the tilt. */
+  flare: number;
+  /** The sun or moon for `flare`, [x, y] (0..1, top-left origin). */
+  flareAt: [number, number];
+  /** Raindrops run down a pane over glassArea and bend the view behind. Animates constantly. */
+  glass: number;
+  /** Where the pane for `glass` is, [x0, y0, x1, y1] (0..1, top-left origin). */
+  glassArea: [number, number, number, number];
+  /**
+   * Hair, cloth, grass and leaves inside windArea sway in the wind: the box's edges stay put,
+   * its middle moves most. Animates constantly.
+   */
+  wind: number;
+  /** What `wind` moves, [x0, y0, x1, y1] (0..1, top-left origin). */
+  windArea: [number, number, number, number];
+  /** Cherry blossom petals drift down at three depths, behind near objects. Animates constantly. */
+  petals: number;
+  /**
+   * Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off.
+   * It has depth too: near things start a little larger than far ones (UNLOCK_DEPTH in the shader).
+   */
   unlockZoom: number;
   /**
    * Framing: the image point (0..1, 0 = left / top) the crop is centred on when the screen's
@@ -66,9 +129,12 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   movement: 0.07,
   zoom: 1.09,
   smoothing: 0.1,
+  spring: 0,
   autoSway: true,
   vertical: 0.2,
   sensitivity: 1.5,
+  focusDepth: 0.5,
+  dof: 0,
   sheen: 0.5,
   glow: 0.4,
   fog: 0.4,
@@ -78,6 +144,24 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   leaves: 0,
   fireflies: 0,
   stars: 0,
+  light: 0,
+  ripple: 0,
+  dust: 0,
+  drift: 0,
+  spin: 0,
+  spinArea: [0.2, 0.3, 0.8, 0.45],
+  spinAngle: 0,
+  fall: 0,
+  fallArea: [0.4, 0.4, 0.6, 0.7],
+  flicker: 0,
+  traffic: 0,
+  flare: 0,
+  flareAt: [0.5, 0.2],
+  glass: 0,
+  glassArea: [0, 0, 1, 1],
+  wind: 0,
+  windArea: [0.3, 0.3, 0.7, 0.7],
+  petals: 0,
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,
@@ -110,16 +194,41 @@ const GYRO_ACTIVE_DEG_S = 4;
 const IDLE_MS = 2000;
 /** Time for auto-sway to fade fully in. */
 const SWAY_FADE_MS = 1500;
+/**
+ * Spring (config `spring` > 0): natural frequency = SPRING_SPEED / the plain easing's time
+ * constant. At the same `smoothing` it gets to 90% of a tilt in about half the time (0.18 s vs
+ * 0.37 s at smoothing 0.1), then swings a little past and settles.
+ */
+const SPRING_SPEED = 2;
+/** Highest natural frequency (rad/s): keeps the spring stable at very high `smoothing`. */
+const SPRING_MAX_OMEGA = 200;
+/** Spring integration step (s): small and fixed, so it behaves the same at any frame rate. */
+const SPRING_STEP = 1 / 240;
+/**
+ * Spring overshoot is kept inside full tilt: the offset follows the spring as-is up to this,
+ * then eases towards 1 without reaching it (so the shift never passes `movement`).
+ */
+const SOFT_KNEE = 0.85;
 
 type Vec2 = { x: number; y: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Linear up to SOFT_KNEE, then eases towards ±1 (same slope at the knee, so no visible corner). */
+export function softLimit(v: number) {
+  const a = Math.abs(v);
+  if (a <= SOFT_KNEE) return v;
+  return Math.sign(v) * (SOFT_KNEE + (1 - SOFT_KNEE) * Math.tanh((a - SOFT_KNEE) / (1 - SOFT_KNEE)));
+}
 
 export class MotionController {
   /** Smoothed output: feed this to uOffset. */
   readonly offset: Vec2 = { x: 0, y: 0 };
 
   private input: Vec2 = { x: 0, y: 0 };
+  /** Spring mode: the spring's own position (before softLimit) and velocity. */
+  private springPos: Vec2 = { x: 0, y: 0 };
+  private springVel: Vec2 = { x: 0, y: 0 };
   private lastActive: Vec2 = { x: 0, y: 0 };
   private lastInputAt = -Infinity;
   private time = 0;
@@ -212,13 +321,45 @@ export class MotionController {
     // Up/down tilt is scaled down: mostly left/right motion feels calmer.
     target = { x: target.x, y: target.y * clamp(config.vertical, 0, 1) };
 
+    if (config.spring > 0) {
+      this.stepSpring(target, dt, config);
+      return this.offset;
+    }
+
     // Exponential easing, independent of frame rate: `smoothing` is the fraction of
     // the remaining distance covered in one 60 fps frame.
     const s = clamp(config.smoothing, 0.001, 1);
     const a = 1 - Math.pow(1 - s, dt * 60);
     this.offset.x += (target.x - this.offset.x) * a;
     this.offset.y += (target.y - this.offset.y) * a;
+    // So switching to spring mode starts from here, at rest.
+    this.springPos = { x: this.offset.x, y: this.offset.y };
+    this.springVel = { x: 0, y: 0 };
     return this.offset;
+  }
+
+  /**
+   * Damped spring towards `target`, with momentum. Damping ratio 1 - 0.8 * spring: spring 0.5
+   * overshoots a step by about 9%. Semi-implicit Euler in fixed SPRING_STEP substeps.
+   */
+  private stepSpring(target: Vec2, dt: number, config: WallpaperConfig) {
+    // The plain easing's time constant (s) for this `smoothing`, and the spring's frequency from it.
+    const s = clamp(config.smoothing, 0.001, 0.999);
+    const tau = -1 / (60 * Math.log(1 - s));
+    const omega = Math.min(SPRING_SPEED / tau, SPRING_MAX_OMEGA);
+    const zeta = 1 - 0.8 * clamp(config.spring, 0, 1);
+    const p = this.springPos;
+    const v = this.springVel;
+    for (let left = dt; left > 1e-6; left -= SPRING_STEP) {
+      const h = Math.min(SPRING_STEP, left);
+      v.x += (omega * omega * (target.x - p.x) - 2 * zeta * omega * v.x) * h;
+      v.y += (omega * omega * (target.y - p.y) - 2 * zeta * omega * v.y) * h;
+      p.x += v.x * h;
+      p.y += v.y * h;
+    }
+    // Overshoot stays inside full tilt (|offset| < 1), so the edge and stretch limits still hold.
+    this.offset.x = softLimit(p.x);
+    this.offset.y = softLimit(p.y);
   }
 
   private setInput(x: number, y: number, now: number) {
@@ -232,14 +373,22 @@ export class MotionController {
 }
 
 /**
+ * Largest shift of any pixel at full tilt, in UV units: |uOffset| <= 1 and |depth - focusDepth|
+ * is at most the larger of focusDepth and 1 - focusDepth (0.5 at the default mid-depth).
+ */
+export const maxShift = (movement: number, focusDepth = 0.5) =>
+  movement * Math.max(clamp(focusDepth, 0, 1), 1 - clamp(focusDepth, 0, 1));
+
+/** Smallest zoom that keeps the parallax shift for `movement` inside the image (see edgeCheck). */
+export const minZoom = (movement: number, focusDepth = 0.5) =>
+  Math.ceil((1 / (1 - 2 * maxShift(movement, focusDepth))) * 1000) / 1000;
+
+/**
  * Largest shift of any pixel (UV units) vs. the margin the zoom leaves at each edge.
  * If shift > margin, the image edge's last row of pixels gets stretched into view.
  */
-/** Smallest zoom that keeps the parallax shift for `movement` inside the image (see edgeCheck). */
-export const minZoom = (movement: number) => Math.ceil((1 / (1 - movement)) * 1000) / 1000;
-
 export function edgeCheck(config: WallpaperConfig) {
-  const maxShift = config.movement * 0.5; // |uOffset| <= 1 and |depth - FOCUS| <= 0.5
+  const shift = maxShift(config.movement, config.focusDepth);
   const margin = (1 - 1 / config.zoom) / 2;
-  return { maxShift, margin, ok: maxShift <= margin };
+  return { maxShift: shift, margin, ok: shift <= margin };
 }

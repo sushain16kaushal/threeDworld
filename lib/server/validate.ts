@@ -1,9 +1,13 @@
 import "server-only";
 import { DEFAULT_CONFIG, type WallpaperConfig } from "@/lib/motion";
 
+/** Numbers allowed outside the usual 0..10. */
+const RANGES: Partial<Record<keyof WallpaperConfig, [number, number]>> = { spinAngle: [-90, 90] };
+
 /**
  * A config from the admin, checked key by key against DEFAULT_CONFIG: unknown keys are
- * dropped, numbers must be finite and inside a sane range. Returns null if anything is wrong.
+ * dropped, numbers must be finite and inside a sane range, and points and boxes (subject,
+ * spinArea, ...) must have as many numbers as the default, each 0..1. Returns null if anything is wrong.
  */
 export function parseConfig(input: unknown): WallpaperConfig | null {
   if (!input || typeof input !== "object") return null;
@@ -12,7 +16,8 @@ export function parseConfig(input: unknown): WallpaperConfig | null {
   for (const [key, def] of Object.entries(DEFAULT_CONFIG)) {
     const v = src[key] ?? def;
     if (typeof def === "number") {
-      if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 10) return null;
+      const [min, max] = RANGES[key as keyof WallpaperConfig] ?? [0, 10];
+      if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) return null;
       out[key] = v;
     } else if (typeof def === "boolean") {
       if (typeof v !== "boolean") return null;
@@ -20,8 +25,9 @@ export function parseConfig(input: unknown): WallpaperConfig | null {
     } else if (key === "fit") {
       if (v !== "smart" && v !== "cover") return null;
       out[key] = v;
-    } else if (key === "subject") {
-      if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === "number" && n >= 0 && n <= 1)) return null;
+    } else if (Array.isArray(def)) {
+      const ok = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+      if (!Array.isArray(v) || v.length !== def.length || !v.every(ok)) return null;
       out[key] = v;
     }
   }

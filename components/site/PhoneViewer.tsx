@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import DepthViewer from "@/components/DepthViewer";
 import { MotionController } from "@/lib/motion";
-import { previewDepthUrl, previewImageUrl, type SiteWallpaper } from "@/lib/site";
+import { previewDepthUrl, previewImageUrl, previewLoopUrl, type SiteWallpaper } from "@/lib/site";
 import { useMotionInput } from "@/lib/useMotionInput";
 
 /**
@@ -31,6 +31,9 @@ export default function PhoneViewer({ wallpaper, className }: { wallpaper: SiteW
         className="absolute inset-0"
         imageUrl={previewImageUrl(wallpaper.imageUrl)}
         depthUrl={previewDepthUrl(wallpaper.depthUrl)}
+        // Watermarked like the image: it's the same picture, and lines up with it.
+        bgUrl={wallpaper.bgUrl ? previewImageUrl(wallpaper.bgUrl) : null}
+        loopUrl={wallpaper.loopUrl ? previewLoopUrl(wallpaper.loopUrl) : null}
         imageAspect={wallpaper.width / wallpaper.height}
         config={wallpaper.config}
         motion={motion}

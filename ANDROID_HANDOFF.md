@@ -9,6 +9,41 @@ same pack, `config.json` and screen shape.
 
 ---
 
+## Latest update (18 December 2026): what to pick up
+
+Take the whole update at once: make a fresh export (**Getting the files** in section 2: you can run
+it yourself with `--no-frames`) and replace the shader, the packs and this file.
+
+1. **New shader.** Copy `parallax.frag` again, byte for byte (rule 1). New in it:
+   - **Background layer:** `uBg` (a fourth texture) and `uHasBg`. See **Textures** in section 4.
+   - **New effects:** `uWind` + `uWindArea` (hair, cloth and leaves sway in a box, with gusts) and
+     `uPetals` (cherry blossom petals at three depths). Uniforms in section 4, keys in section 3.
+   - **Fixes that need nothing on the Kotlin side:** star twinkle and flicker leave the moon and sun
+     alone (they used to show blocks on the moon's rim); the tilt light no longer draws a thin
+     bright ring around every object; past the image edge (smart fit) the image is read mirrored,
+     so there are no streaks before the blurred fill. Keep `GL_CLAMP_TO_EDGE`: the shader mirrors
+     by itself.
+2. **New pack files.** All 25 packs now have `bg.webp` (`index.json` has `"bg": true` for each).
+   No pack has `loop.mp4` yet (no `"loop": true`), but build the video path (**Video loop** in
+   section 4) now, so a loop plays as soon as a pack gets one. How loops are made: `VIDEO_LOOPS.md`.
+3. **New config keys:** `wind`, `windArea`, `petals` (section 3). A missing key is the default.
+4. **New config values in every pack:**
+   - Effects are raised to the strongest level that still looks right for each scene, and some
+     are new (stars in night skies, more fireflies, falling leaves and petals at full).
+   - `movement` goes up to **0.16** (11 packs; it was at most 0.12). **These values assume the
+     background layer.** Without `uBg`, those packs show streaks next to near objects at full tilt.
+     Ship `uBg` together with these configs, not after.
+   - The values per pack: `WALLPAPER_PARAMS.md` (sections 2 and 3), or each `config.json`.
+5. **Cost:** 4 textures and about 45 uniforms now; `wind` and `petals` animate (section 8).
+6. **Checks:** in section 9, the full-tilt check compares with and without the background layer
+   (`/preview?pack=<id>&tilt=right` and the same with `&bg=0`).
+
+The live website's database already has these configs and every `bg.webp` (uploaded 18 December
+2026). If the app downloads packs from the deployed site's `/packs/` files instead of using
+`assets/`, those files (`bg.webp` included) only appear there once the web code is deployed.
+
+---
+
 ## 1. Rules
 
 1. **Never edit `parallax.frag`.** Use it byte for byte. If something looks wrong, the bug is in
@@ -28,12 +63,33 @@ same pack, `config.json` and screen shape.
 | `public/packs/<id>/image.webp` | Wallpaper image |
 | `public/packs/<id>/depth.png` | Depth map, same size as the image. White = near, black = far |
 | `public/packs/<id>/config.json` | Settings for that wallpaper |
-| `public/packs/index.json` | List of packs: `id`, `title`, `width`, `height` |
+| `public/packs/<id>/bg.webp` | Optional background layer (only where `index.json` has `"bg": true`): the image with the edges of near objects painted over by what's behind them. Smaller than the image (720 px wide) |
+| `public/packs/<id>/loop.mp4` | Optional video loop (only where `index.json` has `"loop": true`): the same picture with things moving, played in place of the image (see **Video loop** in section 4) |
+| `public/packs/index.json` | List of packs: `id`, `title`, `width`, `height`, and `bg: true` / `loop: true` when the pack has `bg.webp` / `loop.mp4` |
 | `lib/motion.ts` | Reference for the motion port (section 5) |
 | `lib/crop.ts` | Reference for the framing maths (section 6) |
 | `components/DepthViewer.tsx` | Reference for how the web sets uniforms and textures |
 
 `thumb.webp` is only for the web UI.
+
+**Getting the files.** `npm run android:export` in the web repo writes all of the above into
+`android-dev/` (`assets/` ready for `app/src/main/assets/`, plus `reference/`). Two ways:
+
+- **Yourself, without reference frames** (needs only Node.js and git, no keys):
+  ```bash
+  git clone <web repo> && cd <web repo>
+  npm install
+  npm run android:export -- --no-frames
+  ```
+  Use the latest commit: the export copies what's committed there (shader, packs with `bg.webp`,
+  configs). Don't run `npm run bg` or `npm run depth`: their output is already in the repo.
+  Without frames, compare with `/preview` by eye (section 6).
+- **With reference frames** (`reference/frames/<id>/rest.webp`, `left.webp`, `right.webp`,
+  `effects.webp`): ask the web side for the full export as a zip. The frames need a production
+  build of the website, which connects to its database while building; that needs the web
+  side's `.env` (database and ImageKit keys), which isn't in the repo and isn't shared.
+
+Run it again (or ask again) after every web update to the shader, packs or this file.
 
 **Keep them in sync automatically.** Copying by hand makes the two apps drift apart. Either:
 - add the web repo as a git submodule and have a Gradle task copy the shader and packs into
@@ -46,9 +102,16 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
 
 ```json
 {
-  "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "autoSway": true,
-  "vertical": 0.2, "sensitivity": 1.5, "sheen": 0.5, "glow": 0.4, "fog": 0.4,
+  "movement": 0.07, "zoom": 1.09, "smoothing": 0.1, "spring": 0, "autoSway": true,
+  "vertical": 0.2, "sensitivity": 1.5, "focusDepth": 0.5, "dof": 0,
+  "sheen": 0.5, "glow": 0.4, "fog": 0.4,
   "rain": 0, "surf": 0, "sparkle": 0, "leaves": 0, "fireflies": 0, "stars": 0,
+  "light": 0, "ripple": 0, "dust": 0, "drift": 0,
+  "spin": 0, "spinArea": [0.2, 0.3, 0.8, 0.45], "spinAngle": 0,
+  "fall": 0, "fallArea": [0.4, 0.4, 0.6, 0.7],
+  "flicker": 0, "traffic": 0, "flare": 0, "flareAt": [0.5, 0.2],
+  "glass": 0, "glassArea": [0, 0, 1, 1],
+  "wind": 0, "windArea": [0.3, 0.3, 0.7, 0.7], "petals": 0,
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -62,11 +125,19 @@ These are the defaults. Merge the file over them.
 | `movement` | Parallax shift at full tilt, in image UV units. Goes to `uMovement` |
 | `zoom` | Scale-up so shifted edges stay off-screen. Goes to `uZoom` |
 | `smoothing` | Easing per 60 fps frame, 0–1 (section 5) |
+| `spring` | 0 = plain easing. Above 0: a damped spring instead, with overshoot (section 5) |
 | `autoSway` | Slow automatic motion after 2 s without input |
 | `vertical` | Share of the motion used for up/down tilt. Multiplies the y offset before the shader |
 | `sensitivity` | Full effect at `8 / sensitivity` degrees of rotation (section 5) |
+| `focusDepth` | The depth that stays still (0 = far, 1 = near, default 0.5). Goes to `uFocusDepth` |
+| `dof` | Depth of field strength 0–1, 0 = off. Goes to `uDof` |
 | `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
-| `unlockZoom` | Extra zoom at appearance, eases out over 0.9 s. Goes to `uUnlock` |
+| `light`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`, `traffic`, `flare`, `glass`, `wind`, `petals` | More effect strengths 0–1, straight to `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals`. 0 = off. A missing key is 0. What each does: the shader header |
+| `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |
+| `spinAngle` | Degrees, −90..90, + = clockwise on screen. Goes to `uSpinAngle = −spinAngle · π / 180` |
+| `fallArea`, `glassArea`, `windArea` | `[x0, y0, x1, y1]`: where `fall` / `glass` / `wind` happen. Go to `uFallArea` / `uGlassArea` / `uWindArea = (x0, 1 − y1, x1, 1 − y0)` |
+| `flareAt` | `[x, y]`: the sun or moon the flare comes from. Goes to `uFlareAt = (x, 1 − y)` |
+| `unlockZoom` | Extra zoom at appearance, eases out over 0.9 s. Goes to `uUnlock` (the shader also gives it depth) |
 | `focusX`, `focusY` | Framing: image point (0–1, 0 = left / top) the crop centres on. Goes to `uFocus` (section 6) |
 | `fit` | `"smart"`: never cut the subject off (section 6). `"cover"`: always fill the screen. Goes to `uFit` (1 / 0) |
 | `subject` | `[x0, y0, x1, y1]`, 0–1 from the top-left: what smart fit keeps on screen. Goes to `uSubject` |
@@ -95,18 +166,56 @@ void main() { vUv = aPosition * 0.5 + 0.5; gl_Position = vec4(aPosition, 0.0, 1.
   `GL_LINEAR`, no mipmaps, no `GL_REPEAT`, or the texture is incomplete and draws black.
   On **ES 3.0** the image may use `GL_LINEAR_MIPMAP_LINEAR` with `glGenerateMipmap` (the web does).
   The depth map always uses `GL_LINEAR`, no mipmaps.
+  **Packs with `dof` > 0 need the image mipmaps** (ES 3.0) to match the web: the blur reads the
+  image 9 times with a mip bias that blends the reads into one soft disc. Without mipmaps it still
+  works, but bright points (stars, lights) show as small clusters of dots instead of soft discs.
 - No sRGB conversion: upload the bytes as they are.
 - **Third texture, `uBlur`** (for the smart-fit fill): from the flipped image bitmap, halve it with
   `Bitmap.createScaledBitmap(b, max(1, w / 2), max(1, h / 2), true)` again and again until it's at most
   32 px wide. Upload with `GL_LINEAR`, `GL_CLAMP_TO_EDGE`, no mipmaps. The web does exactly this.
+- **Fourth texture, `uBg`** (the background layer): `bg.webp` when the pack has one, flipped and
+  uploaded like the image (same filters: mipmaps on ES 3.0 where the image has them). It's
+  smaller than the image; that's fine, the shader samples it in UV. **A pack without `bg.webp`:**
+  bind the image texture to this unit too and set `uHasBg = 0.0` (an unbound sampler is an
+  error on some drivers). Without it, tilting fills the gaps next to near objects by stretching
+  pixels (streaks at full tilt), which is why packs with `bg.webp` can have more `movement`.
+
+**Video loop (`loop.mp4`, optional)**
+
+When `index.json` has `"loop": true` for a pack, play `loop.mp4` in place of the image. It's an
+H.264 MP4 of the same picture (same framing, still camera, ~5 s, loops seamlessly, no audio). The
+depth map, `uBlur` and `bg.webp` stay the still's: only `uImage` changes.
+
+- Play it muted and looping (`MediaPlayer` with `isLooping = true` and `setVolume(0f, 0f)`, or
+  ExoPlayer with `REPEAT_MODE_ONE`) into a `SurfaceTexture` on a `GL_TEXTURE_EXTERNAL_OES` texture.
+- **Don't change the shader** (`uImage` is a `sampler2D`): on each new frame (`onFrameAvailable`,
+  then `updateTexImage()` on the GL thread), draw it into a normal 2D texture of the video's size
+  through a framebuffer, with this copy shader, and bind that texture as `uImage`:
+  ```glsl
+  #extension GL_OES_EGL_image_external : require
+  precision mediump float;
+  uniform samplerExternalOES uVideo;
+  uniform mat4 uTexMatrix;   // SurfaceTexture.getTransformMatrix()
+  varying vec2 vUv;
+  void main() { gl_FragColor = texture2D(uVideo, (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy); }
+  ```
+  The 2D texture must come out the same way up as the flipped image bitmap (v = 0 = bottom): the
+  first frame should line up exactly with `image.webp`. `GL_LINEAR`, `GL_CLAMP_TO_EDGE`, no mipmaps.
+- Show the still (`image.webp`) until the first frame arrives, and keep it if the video can't play.
+- Pause the player when the wallpaper is hidden, resume when it's shown, release it with the engine.
+- A loop decodes video all the time: render at 30 fps while it plays, and give users a setting
+  to turn loops off (battery saver: then use the still).
 
 **Uniforms, every frame**
 
 | Uniform | Value |
 |---|---|
-| `uImage`, `uDepth`, `uBlur` | texture units 0, 1 and 2 |
+| `uImage`, `uDepth`, `uBlur`, `uBg` | texture units 0, 1, 2 and 3 |
+| `uHasBg` | `1.0` when the pack has `bg.webp` (`index.json` `"bg": true`), else `0.0` |
 | `uOffset` | smoothed offset from section 5 (`vertical` already applied) |
 | `uMovement` | `movement` |
+| `uFocusDepth` | `focusDepth` (default 0.5). **Must be set**: an unset uniform is 0, which keeps the far sky still and moves near objects twice as far |
+| `uDof` | `dof` |
 | `uZoom` | `zoom` |
 | `uUnlock` | `1 + unlockZoom * (1 - t)^3`, `t = clamp(msSinceShown / 900, 0, 1)` |
 | `uCover` | see below, from the surface size and the image size |
@@ -114,7 +223,9 @@ void main() { vUv = aPosition * 0.5 + 0.5; gl_Position = vec4(aPosition, 0.0, 1.
 | `uFit` | `1.0` if `fit == "smart"`, else `0.0` |
 | `uSubject` | `(x0, 1 - y1, x1, 1 - y0)` from `subject` |
 | `uTime` | `(SystemClock.elapsedRealtime() / 1000.0) % 1000.0` |
-| `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies`, `uStars` | the config values. Set all nine every frame: an unset uniform is 0, which hides the effect without an error |
+| `uSheen`, `uGlow`, `uFog`, `uRain`, `uSurf`, `uSparkle`, `uLeaves`, `uFireflies`, `uStars` | the config values. Set them all every frame: an unset uniform is 0, which hides the effect without an error |
+| `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals` | the config values, the same way |
+| `uSpinArea`, `uSpinAngle`, `uFallArea`, `uFlareAt`, `uGlassArea`, `uWindArea` | from `spinArea`, `spinAngle`, `fallArea`, `flareAt`, `glassArea`, `windArea` (section 3). Only read when their effect is above 0 |
 | `uStress` | always `0.0` (a preview-only debug view) |
 
 ```kotlin
@@ -175,9 +286,35 @@ if autoSway:
 
 target.y *= clamp(vertical, 0, 1)
 
-s = clamp(smoothing, 0.001, 1)
-a = 1 - (1 - s)^(dt * 60)          // frame-rate independent
-offset += (target - offset) * a     // -> uOffset
+if spring > 0:                      // spring mode, see below
+    stepSpring(target, dt)
+else:
+    s = clamp(smoothing, 0.001, 1)
+    a = 1 - (1 - s)^(dt * 60)          // frame-rate independent
+    offset += (target - offset) * a     // -> uOffset
+    springPos = offset; springVel = (0, 0)   // so switching to spring mode starts at rest
+```
+
+**Spring mode** (`spring` > 0): a damped spring towards `target`, integrated in fixed steps so it
+behaves the same at any frame rate. State: `springPos = (0,0)`, `springVel = (0,0)`.
+
+```
+stepSpring(target, dt):
+    s     = clamp(smoothing, 0.001, 0.999)
+    tau   = -1 / (60 * ln(1 - s))          // the plain easing's time constant
+    omega = min(2 / tau, 200)              // rad/s
+    zeta  = 1 - 0.8 * clamp(spring, 0, 1)  // damping ratio: 0.5 -> 0.6, ~9% overshoot
+    left = dt
+    while left > 1e-6:
+        h = min(1 / 240, left);  left -= h
+        springVel += (omega^2 * (target - springPos) - 2 * zeta * omega * springVel) * h
+        springPos += springVel * h
+    offset = (softLimit(springPos.x), softLimit(springPos.y))   // -> uOffset
+
+softLimit(v):                              // overshoot never passes full tilt
+    a = |v|
+    if a <= 0.85: return v
+    return sign(v) * (0.85 + 0.15 * tanh((a - 0.85) / 0.15))
 ```
 
 **No gyroscope** (fallback): use absolute tilt angles (`TYPE_ROTATION_VECTOR`, or accelerometer +
@@ -240,9 +377,19 @@ CPU if you need it (e.g. for a picker thumbnail that shows the real crop).
 ## 8. Performance and battery
 
 - **Frame rate:** 30 fps is enough. Render continuously while any of `glow`, `fog`, `rain`, `surf`,
-  `sparkle`, `leaves`, `fireflies` or `stars` is above 0, or while `autoSway` is on (it never stops moving). Otherwise, stop
+  `sparkle`, `leaves`, `fireflies`, `stars`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`,
+  `traffic`, `glass`, `wind` or `petals` is above 0, or while `autoSway` is on (it never stops moving). `light`, `flare`,
+  `sheen` and `dof` don't animate. Otherwise, stop
   drawing once `|target − offset|` is below ~0.0005 and redraw when the sensor moves it again.
-- **Slow phones:** the shader does a 12-step ray-march per pixel. If a low-end phone drops frames,
+- **Uniform count:** the shader has about 45 uniforms (~58 floats) and 4 textures (ES 2.0 guarantees 8). Every current phone allows far
+  more, but a GPU at the bare ES 2.0 minimum (16 vec4s) could fail to link it: check the link log.
+- **Video loops** cost more battery than any shader effect (a hardware video decoder runs the whole
+  time): see **Video loop** in section 4.
+- **Slow phones:** the shader does a ray-march per pixel: 12 steps, 5 more to pin down the edge and 2 for the gap fill (up to 20 depth reads). The
+  newer effects add a few reads each, only when on: `light` 4 depth reads, `ripple` / `spin` /
+  `fall` / `drift` / `glass` / `wind` one extra image read (two for `spin` and `fall`, which cross-fade
+  two reads, doubled again with `dof`); the background layer (`uHasBg`) one `bg.webp` read.
+  If a low-end phone drops frames,
   first render at a lower resolution with `holder.setFixedSize(w * 3 / 4, h * 3 / 4)` (the system
   scales it up). Lowering `STEPS` to 8 in the shader also works, but agree it with the web side
   first (rule 1).
@@ -259,6 +406,7 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
 - [ ] Tilting left/right moves near and far layers the way the web does with the mouse.
 - [ ] Full effect at about 5° of tilt (sensitivity 1.5), not 8°.
 - [ ] At full tilt, edges of near objects look like `/preview?pack=<id>&tilt=right` (no extra smears).
+      Packs with `bg.webp` show background next to them, not streaks (compare `&bg=0` on the web).
 - [ ] Holding still: the wallpaper drifts back to centre within a few seconds, then auto-sway starts.
 - [ ] Unlock: the zoom-out plays on every unlock.
 - [ ] Home-screen page swipes don't move the wallpaper.
@@ -269,6 +417,9 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
 
 ## 10. Not done yet (web side)
 
-- **Reference frames:** PNG renders of each pack at fixed screen sizes and tilt values, for
-  pixel comparison in an Android test. Until then, compare by eye with `/preview`.
+- **Reference frames for every screen shape:** `npm run android:export` writes the web preview's
+  own renders of each pack (`reference/frames/<id>/rest.webp`, `left.webp`, `right.webp`,
+  `effects.webp`), at 1080 × 2400 only. Other screen shapes: compare by eye with `/preview`.
+- **Video loops:** the app and the website can play them, but no pack has one yet (they're made
+  with an AI video tool outside this repo: `VIDEO_LOOPS.md`).
 - **`version` key in `config.json`:** not added yet. Treat unknown keys as "ignore", missing keys as "default".

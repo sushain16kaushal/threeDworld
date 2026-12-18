@@ -10,6 +10,10 @@ export type SiteWallpaper = {
   imageUrl: string;
   depthUrl: string;
   thumbUrl: string;
+  /** The background layer (bg.webp, `npm run bg`), if it has one. */
+  bgUrl: string | null;
+  /** The video loop (loop.mp4, VIDEO_LOOPS.md), if it has one. */
+  loopUrl: string | null;
   config: WallpaperConfig;
   published: boolean;
   featured: boolean;
@@ -71,6 +75,17 @@ const watermark = (width: number) => {
 /** The wallpaper image for public pages: resized, compressed and watermarked. */
 export const previewImageUrl = (url: string, width = PREVIEW_WIDTH) =>
   isImageKit(url) ? `${url}?tr=w-${width},q-78:${watermark(width)}` : url;
+
+/**
+ * The video loop for public pages: resized and watermarked like the image, with the large faint
+ * mark only (ImageKit doesn't document two text layers on a video). ImageKit makes this copy on
+ * the first request, and meanwhile would send the original: ov-redirect_false makes it answer
+ * 202 instead, the video fails to load and the viewer keeps showing the still.
+ */
+export const previewLoopUrl = (url: string, width = PREVIEW_WIDTH) =>
+  isImageKit(url)
+    ? `${url}?tr=w-${width}:l-text,i-Auradepth,fs-${Math.round(width * 0.117)},co-FFFFFF4D,tg-b,lfo-center,l-end:ov-redirect_false`
+    : url;
 
 /**
  * The depth map for public pages: resized, but still a lossless 8-bit PNG. Without lo-true
