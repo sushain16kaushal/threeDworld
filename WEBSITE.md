@@ -85,12 +85,15 @@ Already done on the live database and ImageKit:
 - `npm run packs:upload -- --config-only`: every wallpaper's config is its `config.json` from
   this repo (stronger effects, `wind` and `petals`, `movement` up to 0.16). What had been saved
   in the dashboard before was overwritten.
+- Later the same day, `movement` was capped at 0.12 in the repo (0.08 to 0.09 for packs with thin
+  near objects), because at 0.16 the painted gaps looked smeared at full tilt. It was pushed with
+  `npm run packs:upload -- --config-only` the same day, so the database has the capped values.
 - `npm run packs:upload -- --layers-only`: all 25 wallpapers have their `bg.webp`.
 
 Still to do:
 
 - **Deploy the code that goes with it.** The database expects it now: a site still on the older
-  code ignores `bg_url`, `wind` and `petals`, so the wallpapers at `movement` 0.16 show streaks
+  code ignores `bg_url`, `wind` and `petals`, so the wallpapers above their old safe `movement` show streaks
   next to near objects at full tilt there. After deploying, save any small change in the
   dashboard so the landing page cache refreshes (or set `NEXT_PUBLIC_SITE_URL` in `.env`, and the
   upload scripts refresh the live site too, not only `localhost:3000`).

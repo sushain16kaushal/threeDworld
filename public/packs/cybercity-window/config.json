@@ -1,6 +1,6 @@
 {
-  "movement": 0.16,
-  "zoom": 1.201,
+  "movement": 0.08,
+  "zoom": 1.097,
   "smoothing": 0.1,
   "spring": 0,
   "autoSway": true,

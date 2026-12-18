@@ -94,33 +94,34 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | *Default* | 0.07 | 1.09 | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | no |
 | Anime Island | **0.065** | **1.08** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Anime Rooftop | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Anime Sakura | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Rooftop | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Sakura | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Anime Shrine | **0.085** | **1.103** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Anime Station | **0.145** | **1.18** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Anime Station | **0.08** | **1.097** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Cybercity Hovercar | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Cybercity Overlook | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Cybercity Skyline | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Cybercity Street | **0.15** | **1.187** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Cybercity Window | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Overlook | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Skyline | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Street | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Cybercity Window | **0.08** | **1.097** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Nature Arch | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Nature Fox | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Fox | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Nature Lotus | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Nature Oak | 0.07 | **1.086** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Nature Stag | **0.13** | **1.16** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Space Astronaut | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Nature Stag | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Astronaut | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Space Blackhole | **0.085** | **1.103** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Space Crystals | **0.095** | **1.115** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Space Nebula | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Space Window | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Nebula | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Space Window | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Water Droplet | **0.05** | **1.063** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Water Raindrops | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
-| Water Shoreline | **0.16** | **1.201** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Raindrops | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Water Shoreline | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Water Splash | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Water Wave | **0.11** | **1.18** | 0.1 | **0.5** | **0.45** | 1.5 | true | **0.34** | **0.7** | 0.1 | yes |
 
 **bg layer** = the pack has `bg.webp` (`npm run bg`): the gaps a tilt opens next to near objects show painted
-background, so movement can go up to 0.16 instead of 0.12.
+background, so movement can go further than without it. It is still capped at 0.12 (0.08 to 0.09 for
+thin near objects): past that, the painted gaps look smeared at full tilt.
 
 ### Effects (only the ones that are on)
 
@@ -204,7 +205,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.6`** · **flareAt `[0.72, 0.16]`** |
 | Animated effects | **glow `0.7`** · fog `0.4` · **stars `0.8`** · **flicker `0.7`** · **traffic `0.4`** · **wind `0.9`** · **windArea `[0.38, 0.35, 0.62, 0.44]`** |
 | Intro | unlockZoom `0.1` |
@@ -215,7 +216,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.8`** · **flareAt `[0.79, 0.46]`** |
 | Animated effects | **glow `0.3`** · **fog `0.5`** · **leaves `0.3`** · **petals `1`** · **dust `0.5`** · **drift `0.5`** · **wind `1`** · **windArea `[0.08, 0.28, 0.5, 0.82]`** |
 | Intro | unlockZoom `0.1` |
@@ -237,7 +238,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.145`** · **zoom `1.18`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.08`** · **zoom `1.097`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · fog `0.4` · **rain `0.9`** · **flicker `0.8`** |
 | Intro | unlockZoom `0.1` |
@@ -261,7 +262,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.5`** · **flareAt `[0.82, 0.073]`** |
 | Animated effects | **glow `0.7`** · **fog `0.6`** · **stars `0.4`** · **drift `0.3`** · **flicker `0.7`** · **traffic `0.9`** |
 | Intro | unlockZoom `0.1` |
@@ -272,7 +273,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.5`** · **flicker `0.7`** · **traffic `0.9`** |
 | Intro | unlockZoom `0.1` |
@@ -283,7 +284,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.15`** · **zoom `1.187`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.4`** · **dust `0.4`** · **flicker `0.8`** · **traffic `0.7`** |
 | Intro | unlockZoom `0.1` |
@@ -294,7 +295,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.08`** · **zoom `1.097`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.7`** · **flicker `0.7`** · **traffic `0.8`** · **glass `0.9`** · **glassArea `[0.16, 0.04, 0.95, 0.78]`** |
 | Intro | unlockZoom `0.1` |
@@ -318,7 +319,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **fog `0.5`** · **leaves `1`** · **dust `0.5`** · **wind `0.8`** · **windArea `[0, 0, 0.9, 0.28]`** |
 | Intro | unlockZoom `0.1` |
@@ -351,7 +352,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.13`** · **zoom `1.16`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **fog `0.6`** · **fireflies `1`** · **dust `0.7`** · **wind `0.9`** · **windArea `[0.72, 0.58, 1, 0.82]`** |
 | Intro | unlockZoom `0.1` |
@@ -364,7 +365,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.7`** |
 | Animated effects | **glow `0.2`** · **stars `1`** · **dust `0.3`** |
 | Intro | unlockZoom `0.1` |
@@ -397,7 +398,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.5`** · **fog `0.3`** · **stars `1`** · **dust `0.3`** · **drift `1`** |
 | Intro | unlockZoom `0.1` |
@@ -408,7 +409,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.6`** · **stars `1`** · **dust `0.3`** |
 | Intro | unlockZoom `0.1` |
@@ -432,7 +433,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.6`** · fog `0.4` · **sparkle `0.8`** · **glass `1`** · glassArea `[0, 0, 1, 1]` |
 | Intro | unlockZoom `0.1` |
@@ -443,7 +444,7 @@ background, so movement can go up to 0.16 instead of 0.12.
 
 | Category | Parameters |
 |---|---|
-| Motion / camera | **movement `0.16`** · **zoom `1.201`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
+| Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.6`** · fog `0.4` · **surf `0.9`** · **sparkle `0.8`** · **stars `1`** · **ripple `0.9`** · **dust `0.3`** · **drift `0.3`** |
 | Intro | unlockZoom `0.1` |

@@ -32,9 +32,11 @@ it yourself with `--no-frames`) and replace the shader, the packs and this file.
 4. **New config values in every pack:**
    - Effects are raised to the strongest level that still looks right for each scene, and some
      are new (stars in night skies, more fireflies, falling leaves and petals at full).
-   - `movement` goes up to **0.16** (11 packs; it was at most 0.12). **These values assume the
-     background layer.** Without `uBg`, those packs show streaks next to near objects at full tilt.
-     Ship `uBg` together with these configs, not after.
+   - `movement` goes up to **0.12** (it is capped there: at 0.16 the painted gaps looked smeared
+     at full tilt). Packs whose near objects are thin (railings, lanterns, hair, balconies) sit at
+     0.08 to 0.09. **These values still assume the background layer:** most of them are above the
+     safe movement without it, so without `uBg` they show streaks next to near objects at full
+     tilt. Ship `uBg` together with these configs, not after.
    - The values per pack: `WALLPAPER_PARAMS.md` (sections 2 and 3), or each `config.json`.
 5. **Cost:** 4 textures and about 45 uniforms now; `wind` and `petals` animate (section 8).
 6. **Checks:** in section 9, the full-tilt check compares with and without the background layer
