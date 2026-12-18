@@ -856,15 +856,15 @@ void main() {
   if (uFlicker > 0.0) {
     // Not in the sky (depth ~0): a moon or the sun is warm and bright too, but doesn't flicker.
     float lit = smoothstep(0.02, 0.08, depth) * uFlicker;
-    // The picture in blocks: every 2.5 s, 12% of the blocks glitch for half a second, their neon
-    // going on and off at random 24 times a second.
+    // Every 2.5 s a few soft patches of the picture (about a tenth of it, new ones each time)
+    // glitch for half a second, their neon going on and off at random 24 times a second. Patches
+    // with soft edges, not blocks: a square grid cut straight lines across signs and neon strips.
     vec2 fp = vec2(uv.x * 10.0, uv.y * 18.0);
-    vec2 block = floor(fp);
-    float rb = hash(block + 3.3);
-    float cycle = uTime * 0.4 + rb * 7.0;
-    float glitching = step(hash(block + floor(cycle) * 1.7), 0.12) * step(fract(cycle), 0.2);
-    float off = glitching * step(0.45, hash(vec2(floor(uTime * 24.0), rb * 13.0)));
-    color = mix(color, color * 0.25, neon * off * lit);
+    float cycle = uTime * 0.4;
+    float slot = floor(cycle);
+    float zone = smoothstep(0.66, 0.76, noise(fp * 0.5 + vec2(slot * 7.31, slot * 3.17)));
+    float off = zone * step(fract(cycle), 0.2) * step(0.45, hash(vec2(floor(uTime * 24.0), slot)));
+    color = mix(color, color * 0.3, neon * off * lit);
     // Warm lights (lamps, lanterns) and the glow around them waver. Smooth across the picture (no
     // block edges on a big lit area), each place on its own rhythm.
     float flame = noise(fp + vec2(uTime * 7.0, 0.0)) * 0.6 + noise(fp * 1.3 + vec2(9.0, uTime * 13.0)) * 0.4;
@@ -927,6 +927,13 @@ void main() {
     // if that area is dark: the rim of a moon is brighter than its surroundings too, but they're lit.
     float around = dot(texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
     float star = smoothstep(0.1, 0.35, luma - around) * (1.0 - smoothstep(0.2, 0.4, around)) * sky;
+    // And only points: brighter than the pixels ~3 px away on all four sides. A neon strip or a
+    // lit edge is as bright along its length, and twinkling it cell by cell cut it into blocks.
+    const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+    vec2 px = vec2(0.003, 0.003 / TALL);
+    float side = max(max(dot(texture2D(uImage, uv + vec2(px.x, 0.0)).rgb, LUMA), dot(texture2D(uImage, uv - vec2(px.x, 0.0)).rgb, LUMA)),
+                     max(dot(texture2D(uImage, uv + vec2(0.0, px.y)).rgb, LUMA), dot(texture2D(uImage, uv - vec2(0.0, px.y)).rgb, LUMA)));
+    star *= smoothstep(0.05, 0.15, luma - side);
     float starSeed = hash(floor(uv * 150.0));
     color *= 1.0 + star * sin(uTime * (1.5 + 3.0 * starSeed) + starSeed * 50.0) * 0.6 * uStars;
 

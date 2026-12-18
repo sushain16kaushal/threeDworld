@@ -19,7 +19,9 @@ it yourself with `--no-frames`) and replace the shader, the packs and this file.
    - **New effects:** `uWind` + `uWindArea` (hair, cloth and leaves sway in a box, with gusts) and
      `uPetals` (cherry blossom petals at three depths). Uniforms in section 4, keys in section 3.
    - **Fixes that need nothing on the Kotlin side:** star twinkle and flicker leave the moon and sun
-     alone (they used to show blocks on the moon's rim); the tilt light no longer draws a thin
+     alone (they used to show blocks on the moon's rim); star twinkle only touches point-like
+     lights (it used to cut neon strips into blocks); the flicker's neon glitch dims soft patches
+     instead of square blocks; the tilt light no longer draws a thin
      bright ring around every object; past the image edge (smart fit) the image is read mirrored,
      so there are no streaks before the blurred fill. Keep `GL_CLAMP_TO_EDGE`: the shader mirrors
      by itself.
@@ -386,7 +388,7 @@ CPU if you need it (e.g. for a picker thumbnail that shows the real crop).
 - **Video loops** cost more battery than any shader effect (a hardware video decoder runs the whole
   time): see **Video loop** in section 4.
 - **Slow phones:** the shader does a ray-march per pixel: 12 steps, 5 more to pin down the edge and 2 for the gap fill (up to 20 depth reads). The
-  newer effects add a few reads each, only when on: `light` 4 depth reads, `ripple` / `spin` /
+  newer effects add a few reads each, only when on: `light` 4 depth reads, `stars` 4 image reads, `ripple` / `spin` /
   `fall` / `drift` / `glass` / `wind` one extra image read (two for `spin` and `fall`, which cross-fade
   two reads, doubled again with `dof`); the background layer (`uHasBg`) one `bg.webp` read.
   If a low-end phone drops frames,
