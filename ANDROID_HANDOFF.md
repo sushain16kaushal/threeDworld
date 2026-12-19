@@ -21,7 +21,9 @@ it yourself with `--no-frames`) and replace the shader, the packs and this file.
    - **Fixes that need nothing on the Kotlin side:** star twinkle and flicker leave the moon and sun
      alone (they used to show blocks on the moon's rim); star twinkle only touches point-like
      lights (it used to cut neon strips into blocks); the flicker's neon glitch dims soft patches
-     instead of square blocks; the tilt light no longer draws a thin
+     instead of square blocks, and only gently: small patches, a short shallow dip, and only lights
+     that glow against a darker area (it used to dim lit flowers and walls next to lamps, which read as
+     the picture dimming and parts vanishing); warm lamps waver slower and softer; the tilt light no longer draws a thin
      bright ring around every object; past the image edge (smart fit) the image is read mirrored,
      so there are no streaks before the blurred fill. Keep `GL_CLAMP_TO_EDGE`: the shader mirrors
      by itself.

@@ -171,7 +171,7 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `spinArea`, `spinAngle` | The spin disk: `[x0, y0, x1, y1]` (0–1 from the top-left) is the ellipse before it's turned by `spinAngle` degrees (−90..90, + = clockwise). Drawn on the preview's crop map (Draw disk). |
 | `fall`      | Waterfall: the light, white water inside `fallArea` falls, with streaks of foam. 0 = off. **Animates constantly.** |
 | `fallArea`  | `[x0, y0, x1, y1]` (0–1 from the top-left): where `fall` happens (Draw waterfall). |
-| `flicker`   | Neon signs now and then glitch (go on and off for half a second), warm lamps flicker like flames (never the sky: a moon or the sun stays steady). 0 = off. **Animates constantly.** |
+| `flicker`   | Now and then a small neon patch buzzes (dips a little for a third of a second; only lights that glow against a darker area), warm lamps waver softly like flames (never the sky: a moon or the sun stays steady). 0 = off. **Animates constantly.** |
 | `traffic`   | Lights of flying cars crossing the far city in lanes at a few depths, hidden behind nearer buildings. 0 = off. **Animates constantly.** |
 | `flare`     | Lens flare from the light at `flareAt`: a glow around it and lens ghosts on the line through the screen centre, swinging against the tilt. 0 = off. Changes with the tilt only. |
 | `flareAt`   | `[x, y]` (0–1 from the top-left): the sun or moon the flare comes from (Place light). |
