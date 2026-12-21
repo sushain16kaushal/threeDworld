@@ -9,6 +9,11 @@ same pack, `config.json` and screen shape.
 
 ---
 
+## New (22 December 2026): content sync and app updates
+
+The website now has two public endpoints: the app can get new wallpapers without a new APK, and tell
+users when there is a new APK. What to build: **section 11**. Rendering and the shader don't change.
+
 ## Latest update (18 December 2026): what to pick up
 
 Take the whole update at once: make a fresh export (**Getting the files** in section 2: you can run
@@ -45,8 +50,7 @@ it yourself with `--no-frames`) and replace the shader, the packs and this file.
    (`/preview?pack=<id>&tilt=right` and the same with `&bg=0`).
 
 The live website's database already has these configs and every `bg.webp` (uploaded 18 December
-2026). If the app downloads packs from the deployed site's `/packs/` files instead of using
-`assets/`, those files (`bg.webp` included) only appear there once the web code is deployed.
+2026). To download packs at runtime, use `/api/packs` (section 11), not the site's `/packs/` files.
 
 ---
 
@@ -76,7 +80,7 @@ The live website's database already has these configs and every `bg.webp` (uploa
 | `lib/crop.ts` | Reference for the framing maths (section 6) |
 | `components/DepthViewer.tsx` | Reference for how the web sets uniforms and textures |
 
-`thumb.webp` is only for the web UI.
+`thumb.webp` isn't exported here. `/api/packs` (section 11) gives its URL, for the wallpaper picker.
 
 **Getting the files.** `npm run android:export` in the web repo writes all of the above into
 `android-dev/` (`assets/` ready for `app/src/main/assets/`, plus `reference/`). Two ways:
@@ -100,7 +104,8 @@ Run it again (or ask again) after every web update to the shader, packs or this 
 **Keep them in sync automatically.** Copying by hand makes the two apps drift apart. Either:
 - add the web repo as a git submodule and have a Gradle task copy the shader and packs into
   `assets/` before each build, or
-- download packs at runtime from the deployed site (`/packs/index.json`, then each pack's files).
+- download packs at runtime from the website's `/api/packs` (section 11). The shader still has to be
+  copied into the APK.
 
 Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for screen density.
 
@@ -429,3 +434,138 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
 - **Video loops:** the app and the website can play them, but no pack has one yet (they're made
   with an AI video tool outside this repo: `VIDEO_LOOPS.md`).
 - **`version` key in `config.json`:** not added yet. Treat unknown keys as "ignore", missing keys as "default".
+
+## 11. Content sync and app updates (website API)
+
+New wallpapers and new APKs reach installed apps through two public endpoints on the website. No
+key or login: **the app needs only the website's `https://` address** (ask the web side for it).
+Don't put Supabase or ImageKit keys in the APK; the database refuses the public key anyway.
+
+| Endpoint | For |
+|---|---|
+| `GET /api/packs` | All published wallpapers: new, changed and removed ones, without a new APK |
+| `GET /api/app-update` | The latest APK: update dialog and notification |
+
+A shader or Kotlin change still needs a new APK. Wallpapers, titles, categories and config don't.
+The class names below are suggestions; fit them to the app.
+
+### `GET /api/packs`
+
+```json
+{
+  "version": "bedbe785eb088ec6",
+  "packs": [
+    {
+      "id": "cybercity-overlook",
+      "title": "Cybercity Overlook",
+      "category": "cybercity",
+      "width": 941,
+      "height": 1671,
+      "config": { "movement": 0.12, "zoom": 1.147, "...": "every key of section 3" },
+      "updatedAt": "2026-12-18T06:41:51.972Z",
+      "files": {
+        "image": "https://ik.imagekit.io/.../image_x.webp?tr=orig-true",
+        "depth": "https://ik.imagekit.io/.../depth_x.png?tr=orig-true",
+        "thumb": "https://ik.imagekit.io/.../thumb_x.webp?tr=orig-true",
+        "bg": "https://ik.imagekit.io/.../bg_x.webp?tr=orig-true",
+        "loop": null
+      }
+    }
+  ]
+}
+```
+
+- `packs` is in display order. `category` is a lowercase id and new ones can appear: build the
+  category list from the data.
+- `config` is the pack's `config.json`, inline. Merge it over the defaults and ignore unknown keys.
+- `bg` and `loop` can be `null`. They replace the `bg` / `loop` flags of `index.json`: no `bg` means
+  `uHasBg = 0`. Wallpapers added in the admin dashboard start without a `bg`.
+- `version` changes when a pack is added, edited, reordered, hidden or deleted.
+- **Use the file URLs exactly as given.** Without `?tr=orig-true` ImageKit re-compresses the depth map
+  and the parallax breaks.
+- **ETag:** save the response's `ETag` and send it back as `If-None-Match`. `304` (no body) means
+  nothing changed. Save it only after the whole sync succeeded, or a failed download is never retried.
+
+### Syncing packs (`PackSyncManager`)
+
+Run it in the background on app start and from the worker below. Never block the UI on it.
+
+1. Fetch `/api/packs`. On `304`, no network or any error: stop and keep what's on the phone.
+2. For each pack, compare with the local manifest (`filesDir/wallpapers/manifest.json`):
+   - `updatedAt` is the same: nothing to do.
+   - `updatedAt` changed: save the new title, category and config, and download **only the files whose
+     URL changed**. Every upload gets a new URL, so the same URL is always the same file. Most edits
+     only change the config, and need no download.
+   - New pack: download `image`, `depth`, `thumb`, and `bg` / `loop` when not `null`.
+3. Download to a temporary file, check it (HTTP 200, full length, image decodes), then rename it into
+   place. Update a pack's manifest entry only once all its files are there, so a pack never mixes old
+   and new files.
+4. Packs that came from the server and are no longer listed: remove them, **except the one set as the
+   wallpaper now** (keep it until the user picks another). An empty `packs` list is an error, not
+   "delete everything".
+5. Tell the picker to refresh. If the active pack changed, reload it on the GL thread (section 7).
+
+**Loading a pack.** Give the renderer one helper that opens a pack file from
+`filesDir/wallpapers/<id>/` if it's there, else from `assets/`. The same id in both: the downloaded one
+wins. The packs in `assets/` are the offline fallback, so keep them in the APK. A bundled pack that the
+server no longer lists should be hidden from the picker too, once a sync has succeeded.
+
+Decode images as in section 4, at full size (no density scaling, no `inSampleSize` on the depth map).
+
+### `GET /api/app-update`
+
+```json
+{
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "apkUrl": "https://...",
+  "apkSize": "24 MB",
+  "releaseNotes": "New wallpapers and smoother motion.",
+  "forceUpdate": false,
+  "updatedAt": "2026-12-22T10:00:00.000Z"
+}
+```
+
+Every field except `forceUpdate` can be `null`; until the first release is entered in the admin
+dashboard, most are. `apkSize` is display text and `releaseNotes` can have several lines.
+
+**There is an update only when** `versionCode` and `apkUrl` are both set and
+`versionCode > BuildConfig.VERSION_CODE`. Compare the code, never `versionName`.
+
+- **Dialog** on app start: `versionName`, `apkSize`, `releaseNotes`, and the buttons **Update now** and
+  **Later**. With `forceUpdate: true`, no Later button and the dialog can't be dismissed.
+- **Update now** opens `apkUrl` in the browser (`Intent.ACTION_VIEW`), which downloads it; the user
+  opens the file to install.
+- A failed check shows nothing and never blocks the app.
+
+### Background check and notifications (`UpdateCheckWorker`)
+
+- WorkManager, unique periodic work every 12 hours, `NetworkType.CONNECTED`. It checks the update
+  endpoint and syncs the packs.
+- Notify once per release and once per new set of packs: remember the last notified `versionCode` and
+  pack ids. Notify for **new pack ids**, not for every `version` change (that also changes when a title
+  is edited). On the first sync after install, save the ids without notifying.
+- Notification channel `app_updates`; tapping opens `MainActivity`.
+- Manifest: `INTERNET` and `POST_NOTIFICATIONS`. On Android 13+ ask for the notification permission
+  once, after launch. Everything else must work if the user says no.
+- `BuildConfig.VERSION_CODE` needs `buildFeatures { buildConfig = true }` in `app/build.gradle.kts`.
+
+### Releasing an APK
+
+1. Raise `versionCode` (whole number, higher every time) and `versionName`.
+2. Build the release APK **with the same keystore as before**. Android refuses to install an update
+   signed with another key, so back the keystore up and never commit it.
+3. Upload the APK somewhere with a public `https://` download link that works without a login (files on
+   a private GitHub repo's releases don't).
+4. Send the web side the link, `versionName`, `versionCode`, size and release notes. They enter them in
+   `/admin` → **APK & site**. Do this last: apps offer the update as soon as it's saved.
+
+### Done when
+
+- [ ] A wallpaper published in `/admin` appears in the app after a restart, with correct parallax, no new APK
+- [ ] A config edit in `/admin` reaches the app without downloading the images again
+- [ ] A hidden wallpaper disappears from the picker; if it's the active one, it keeps running
+- [ ] Airplane mode: bundled and downloaded wallpapers work, on a fresh install too
+- [ ] Connection cut in the middle of a sync: no broken pack, and the next sync completes it
+- [ ] Higher `versionCode` in `/admin`: dialog and one notification. Same or `null`: nothing
+- [ ] The new APK installs over the old one and keeps the downloaded packs

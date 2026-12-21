@@ -18,12 +18,31 @@ export type SiteWallpaper = {
   published: boolean;
   featured: boolean;
   sortOrder: number;
+  /** Last change (ISO time). The Android app re-downloads a pack when this changes. */
+  updatedAt: string;
 };
 
 export type SiteSettings = {
   apkUrl: string | null;
   apkVersion: string | null;
   apkSize: string | null;
+  /** The APK's versionCode: the Android app offers the update when this is higher than its own. */
+  apkVersionCode: number | null;
+  apkReleaseNotes: string | null;
+  /** The app's update dialog has no "Later" button. */
+  apkForceUpdate: boolean;
+  /** Last save (ISO time), read-only. */
+  updatedAt: string | null;
+};
+
+export const EMPTY_SETTINGS: SiteSettings = {
+  apkUrl: null,
+  apkVersion: null,
+  apkSize: null,
+  apkVersionCode: null,
+  apkReleaseNotes: null,
+  apkForceUpdate: false,
+  updatedAt: null,
 };
 
 /** What the landing page needs, in one cached read. */

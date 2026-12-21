@@ -372,9 +372,10 @@ function SettingsForm() {
       setState({ error: err instanceof Error ? err.message : "Could not save." });
     }
   };
-  const field = (key: keyof SiteSettings) => ({
+  const field = (key: "apkUrl" | "apkVersion" | "apkSize" | "apkReleaseNotes") => ({
     value: settings[key] ?? "",
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSettings({ ...settings, [key]: e.target.value }),
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setSettings({ ...settings, [key]: e.target.value }),
   });
 
   return (
@@ -398,6 +399,44 @@ function SettingsForm() {
             <input className="input" placeholder="24 MB" {...field("apkSize")} />
           </label>
         </div>
+        <div className="border-t border-white/10 pt-5">
+          <h2 className="font-display text-lg font-semibold">App update</h2>
+          <p className="mt-1 text-sm text-copy-muted">
+            The Android app checks this. When the version code is higher than the installed app&apos;s,
+            it shows an update dialog and a notification.
+          </p>
+        </div>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-copy">Version code</span>
+          <input
+            className="input"
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            placeholder="1"
+            value={settings.apkVersionCode ?? ""}
+            onChange={(e) =>
+              setSettings({ ...settings, apkVersionCode: e.target.value === "" ? null : Number(e.target.value) })
+            }
+          />
+          <span className="mt-1 block text-xs text-copy-muted">
+            versionCode from app/build.gradle.kts of this APK. Raise it with every release.
+          </span>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-copy">Release notes (optional)</span>
+          <textarea className="input min-h-28" rows={4} placeholder="What's new in this version" {...field("apkReleaseNotes")} />
+        </label>
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-5 accent-aura-cyan"
+            checked={settings.apkForceUpdate}
+            onChange={(e) => setSettings({ ...settings, apkForceUpdate: e.target.checked })}
+          />
+          <span className="text-sm text-copy">Force update (the app&apos;s dialog has no &quot;Later&quot; button)</span>
+        </label>
         {state.error && <p className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200">{state.error}</p>}
         {state.ok && <p className="text-sm text-emerald-300">{state.ok}</p>}
         <button disabled={state.busy} className="min-h-12 rounded-full bg-aura font-semibold text-white disabled:opacity-60">

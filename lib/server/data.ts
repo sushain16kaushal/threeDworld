@@ -1,13 +1,14 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/server/db";
-import { withDefaults, type PublicSiteData, type SiteSettings, type SiteWallpaper } from "@/lib/site";
+import { EMPTY_SETTINGS, withDefaults, type PublicSiteData, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 import type { WallpaperConfig } from "@/lib/motion";
 
 /** Cache tag of everything the landing page shows. Admin changes expire it. */
 export const SITE_TAG = "site";
 
-type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl"> & {
+type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "updatedAt"> & {
+  updatedAt: Date;
   imageFileId: string | null;
   depthFileId: string | null;
   thumbFileId: string | null;
@@ -33,11 +34,33 @@ const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
   published: r.published,
   featured: r.featured,
   sortOrder: r.sortOrder,
+  updatedAt: r.updatedAt.toISOString(),
 });
 
+type SettingsRow = {
+  apkUrl: string | null;
+  apkVersion: string | null;
+  apkSize: string | null;
+  updatedAt: Date | null;
+  // Missing (undefined) until migration 0003 has run.
+  apkVersionCode?: number | null;
+  apkReleaseNotes?: string | null;
+  apkForceUpdate?: boolean;
+};
+
 async function readSettings(): Promise<SiteSettings> {
-  const [row] = await sql<SiteSettings[]>`select apk_url, apk_version, apk_size from site_settings where id = 1`;
-  return row ?? { apkUrl: null, apkVersion: null, apkSize: null };
+  // select *: works before migration 0003 has added its columns.
+  const [row] = await sql<SettingsRow[]>`select * from site_settings where id = 1`;
+  if (!row) return EMPTY_SETTINGS;
+  return {
+    apkUrl: row.apkUrl,
+    apkVersion: row.apkVersion,
+    apkSize: row.apkSize,
+    apkVersionCode: row.apkVersionCode ?? null,
+    apkReleaseNotes: row.apkReleaseNotes ?? null,
+    apkForceUpdate: row.apkForceUpdate ?? false,
+    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+  };
 }
 
 /**
@@ -62,7 +85,7 @@ export async function getPublicSiteData(): Promise<PublicSiteData> {
     // would fail the build. This still retries within minutes.
     console.error("getPublicSiteData:", e);
     cacheLife("minutes");
-    return { wallpapers: [], settings: { apkUrl: null, apkVersion: null, apkSize: null } };
+    return { wallpapers: [], settings: EMPTY_SETTINGS };
   }
 }
 
@@ -135,10 +158,11 @@ export async function deleteWallpaperRow(id: string) {
   await sql`delete from wallpapers where id = ${id}`;
 }
 
-export async function updateSettings(s: SiteSettings) {
+export async function updateSettings(s: Omit<SiteSettings, "updatedAt">) {
   await sql`
     update site_settings set apk_url = ${s.apkUrl}, apk_version = ${s.apkVersion},
-      apk_size = ${s.apkSize}, updated_at = now()
+      apk_size = ${s.apkSize}, apk_version_code = ${s.apkVersionCode},
+      apk_release_notes = ${s.apkReleaseNotes}, apk_force_update = ${s.apkForceUpdate}, updated_at = now()
     where id = 1`;
 }
 
