@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Montserrat } from "next/font/google";
+import { Fraunces, Geist, Geist_Mono, Montserrat } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,27 +20,31 @@ const display = Montserrat({
   weight: ["600", "700", "800"],
 });
 
-/** Absolute base for the Open Graph image: NEXT_PUBLIC_SITE_URL, else Vercel's production domain. */
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+/** Landing page headings and wordmark: a sturdy editorial serif. */
+const serif = Fraunces({
+  variable: "--font-serif",
+  subsets: ["latin"],
+  weight: ["600", "700"],
+});
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: "Auradepth · 3D depth wallpapers that move with you",
-    template: "%s · Auradepth",
-  },
-  description:
-    "Live 3D depth wallpapers for Android. Tilt your phone and the scene moves with you: neon cities, water and nature.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: "%s · Auradepth" },
+  description: SITE_DESCRIPTION,
+  keywords: [
+    "3D wallpapers",
+    "wallpapers",
+    "depth wallpapers",
+    "3D live wallpapers",
+    "live wallpapers for Android",
+    "parallax wallpapers",
+    "depth effect wallpaper",
+    "moving wallpapers",
+  ],
   applicationName: "Auradepth",
-  openGraph: {
-    type: "website",
-    siteName: "Auradepth",
-    title: "Auradepth · 3D depth wallpapers that move with you",
-    description: "Live 3D depth wallpapers for Android. Tilt your phone and the scene moves with you.",
-  },
-  twitter: { card: "summary_large_image" },
+  openGraph: { type: "website", siteName: "Auradepth", title: SITE_TITLE, description: SITE_DESCRIPTION, url: "/" },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  robots: { index: true, follow: true, googleBot: { "max-image-preview": "large" } },
 };
 
 export const viewport: Viewport = {
@@ -51,7 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${display.variable} ${serif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

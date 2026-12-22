@@ -18,6 +18,7 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-display);
+  --font-serif: var(--font-serif);
 }
 
 @theme {
@@ -36,6 +37,16 @@
   /* Body copy on navy: bright enough for 4.5:1 and more */
   --color-copy: #d9dcf5;
   --color-copy-muted: #b3b7da;
+
+  /* Landing page (light, editorial): warm cream paper, near-black ink, one rust accent.
+     Every text color here is 4.5:1 or more on cream. */
+  --color-cream: #f6eee3;
+  --color-cream-deep: #eee2d2;
+  --color-ink: #161412;
+  --color-body: #2b2622;
+  --color-soft: #564c43;
+  --color-rust: #b13c0b;
+  --color-rust-dark: #8f3008;
 
   /* Fluid type scale, mobile → widescreen */
   --text-fluid-sm: clamp(0.9rem, 0.86rem + 0.15vw, 1.05rem);
@@ -70,6 +81,22 @@ body {
 /* Hero h1 on lg+: like text-fluid-h1, but also capped by viewport height so the hero fits one screen. */
 @utility text-fluid-hero {
   font-size: clamp(2.35rem, min(1.5rem + 3.9vw, 8.5svh), 5.25rem);
+}
+
+/* Landing page: light theme scoped to its root, so the admin pages keep their dark one. */
+@utility theme-paper {
+  background: var(--color-cream);
+  color: var(--color-body);
+  color-scheme: light;
+}
+/* The page's own scrollbar and overscroll belong to <html>/<body>, outside the root div. */
+html:has(.theme-paper),
+html:has(.theme-paper) body {
+  background: var(--color-cream);
+  color-scheme: light;
+}
+html:has(.theme-paper) * {
+  scrollbar-color: rgb(0 0 0 / 0.28) transparent;
 }
 
 /* The logo's gradient, for text. */

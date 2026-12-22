@@ -22,11 +22,12 @@ import { previewDepthUrl, previewImageUrl, type SiteWallpaper } from "@/lib/site
  * With reduced motion the stack just sits half open and does not follow the pointer.
  */
 
+/** Colors are all 4.5:1 or more on the page's cream, since the labels use them for text. */
 const LAYERS = [
-  { name: "Far", color: "rgb(56 200 255)" },
-  { name: "Middle", color: "rgb(139 92 246)" },
-  { name: "Near", color: "rgb(224 78 240)" },
-  { name: "Closest", color: "rgb(255 255 255)" },
+  { name: "Far", sub: "Far, moves least", label: "Background layer", color: "#3c6e8f" },
+  { name: "Middle", sub: "Moves a little", label: "Middle layer", color: "#4d6a3e" },
+  { name: "Near", sub: "Moves more", label: "Foreground layer", color: "#b13c0b" },
+  { name: "Closest", sub: "Nearest, moves most", label: "Closest layer", color: "#161412" },
 ];
 /** Depth quantiles where each layer starts: the nearest 50%, 25% and 10% of the picture. */
 const CUTS = [0.5, 0.75, 0.9];
@@ -361,34 +362,35 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
       ref={rootRef}
       className="grid items-center gap-x-12 gap-y-8 py-[clamp(1rem,3vw,3rem)] [--mx:0] [--my:0] [--s:0.3] lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
     >
-      <div className="text-center lg:text-left">
-        <h3 className="mx-auto max-w-[20ch] font-display text-fluid-h2 leading-tight font-extrabold text-balance lg:mx-0">
-          One picture, <span className="text-aura">many layers</span>
-        </h3>
-        <p className="mx-auto mt-4 max-w-[46ch] text-fluid-lg leading-relaxed text-copy lg:mx-0">
-          A depth map tells the app how far away each part is. Near layers move more than far ones.
+      <div>
+        <h2 className="font-serif text-fluid-h2 leading-tight font-bold tracking-[-0.015em] text-ink">
+          How depth <span className="text-rust">works.</span>
+        </h2>
+        <p className="mt-4 max-w-[46ch] text-fluid-lg leading-relaxed text-body">
+          A single image is split into layers using its depth map. As you tilt your phone, each layer moves at a
+          different speed, so near things shift more than far ones and the scene feels deep.
         </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2 lg:justify-start" role="group" aria-label="Layers">
+        <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Layers">
           {LAYERS.map((l, i) => (
             <button
               key={l.name}
               type="button"
               disabled={isLive}
               {...focusProps(i)}
-              className="flex min-h-11 items-center gap-2 rounded-full px-4 text-fluid-sm font-semibold text-white ring-1 ring-white/10 transition disabled:opacity-40"
+              className="flex min-h-11 items-center gap-2 rounded-[3px] border px-4 text-fluid-sm font-semibold text-ink transition disabled:opacity-40"
               style={{
-                background: focus === i ? `color-mix(in srgb, ${l.color} 22%, transparent)` : "rgb(255 255 255 / 0.04)",
-                boxShadow: focus === i ? `0 0 18px -4px ${l.color}, inset 0 0 0 1px ${l.color}` : undefined,
+                borderColor: focus === i ? l.color : "rgb(22 20 18 / 0.25)",
+                background: focus === i ? `color-mix(in srgb, ${l.color} 14%, transparent)` : "transparent",
               }}
             >
-              <span className="h-2 w-2 rounded-full" style={{ background: l.color, boxShadow: `0 0 8px ${l.color}` }} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />
               {l.name}
             </button>
           ))}
         </div>
 
         {/* Explain first, then show the result: the layers close into the real live wallpaper. */}
-        <div className="mt-5 inline-flex rounded-full bg-white/[0.04] p-1 ring-1 ring-white/10" role="group" aria-label="View">
+        <div className="mt-5 inline-flex border border-ink/25" role="group" aria-label="View">
           {(["layers", "live"] as const).map((m) => (
             <button
               key={m}
@@ -398,8 +400,8 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
                 setMode(m);
                 setFocus(null);
               }}
-              className={`min-h-11 rounded-full px-5 text-fluid-sm font-semibold transition ${
-                mode === m ? "bg-aura text-white shadow-[0_6px_24px_-8px_rgb(91_109_255/0.9)]" : "text-copy hover:text-white"
+              className={`min-h-11 px-5 text-fluid-sm font-semibold transition ${
+                mode === m ? "bg-rust text-white" : "text-ink hover:bg-cream-deep"
               }`}
             >
               {m === "layers" ? "Layers" : "Live wallpaper"}
@@ -407,7 +409,7 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
           ))}
         </div>
 
-        <p className="mt-4 text-fluid-sm text-copy-muted">
+        <p className="mt-4 text-fluid-sm text-soft">
           <span className="[@media(pointer:coarse)]:hidden">
             {isLive ? "Move your mouse to look around" : "Move your mouse to turn the layers"}
           </span>
@@ -443,7 +445,7 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
                   style={{
                     transform: `translateZ(${focus === i ? "min(5vw, 4rem)" : "0px"})`,
                     opacity: dimmed(i) ? 0.22 : 1,
-                    boxShadow: i === 0 ? "0 30px 80px -20px rgb(0 0 0 / 0.8)" : undefined,
+                    boxShadow: i === 0 ? "0 30px 60px -24px rgb(0 0 0 / 0.55)" : undefined,
                   }}
                 >
                   <canvas
@@ -457,7 +459,7 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
                     className="pointer-events-none absolute inset-0 rounded-[1.25rem]"
                     style={{
                       opacity: focus === i ? 1 : "var(--s)",
-                      boxShadow: `inset 0 0 0 ${focus === i ? 2.5 : 1.5}px ${l.color}, 0 0 ${focus === i ? 40 : 24}px -6px ${l.color}`,
+                      boxShadow: `inset 0 0 0 ${focus === i ? 3 : 2}px ${i === 3 ? "#ffffff" : l.color}, 0 ${focus === i ? 18 : 10}px 30px -12px rgb(0 0 0 / 0.45)`,
                     }}
                   />
                   {/* Where the callout line meets the layer */}
@@ -466,7 +468,7 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
                       anchorRefs.current[i] = el;
                     }}
                     className="absolute -right-1 hidden h-2 w-2 rounded-full lg:block"
-                    style={{ top: `${ANCHOR_Y[i] * 100}%`, background: l.color, boxShadow: `0 0 10px ${l.color}`, opacity: "var(--s)" }}
+                    style={{ top: `${ANCHOR_Y[i] * 100}%`, background: l.color, boxShadow: "0 0 0 2px #f6eee3", opacity: "var(--s)" }}
                   />
                 </div>
               </div>
@@ -475,7 +477,7 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
 
           {/* Live: the real wallpaper, appearing once the layers have closed together. */}
           {isLive && (
-            <div className="absolute inset-0 overflow-hidden rounded-[1.25rem] opacity-100 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.8),0_0_60px_-12px_rgb(91_109_255/0.6)] ring-1 ring-white/15 transition-opacity delay-500 duration-500 starting:opacity-0">
+            <div className="absolute inset-0 overflow-hidden rounded-[1.25rem] opacity-100 shadow-[0_30px_60px_-24px_rgb(0_0_0/0.55)] ring-1 ring-ink/20 transition-opacity delay-500 duration-500 starting:opacity-0">
               <PhoneViewer wallpaper={wallpaper} />
             </div>
           )}
@@ -505,12 +507,14 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
               labelRefs.current[i] = el;
             }}
             {...focusProps(i)}
-            className={`absolute top-0 left-0 hidden rounded-full bg-ink-950/80 px-3 py-1 text-fluid-sm font-semibold whitespace-nowrap ring-1 backdrop-blur transition-opacity duration-300 lg:block ${
+            className={`absolute top-0 left-0 hidden bg-cream/90 px-2 py-1 text-left text-fluid-sm leading-snug whitespace-nowrap transition-opacity duration-300 lg:block ${
               isLive || !ready ? "pointer-events-none opacity-0" : dimmed(i) ? "opacity-40" : ""
             }`}
-            style={{ color: l.color, ["--tw-ring-color" as string]: `color-mix(in srgb, ${l.color} 45%, transparent)` }}
           >
-            {l.name}
+            <span className="block font-semibold" style={{ color: l.color }}>
+              {l.label}
+            </span>
+            <span className="block text-soft">{l.sub}</span>
           </button>
         ))}
       </div>

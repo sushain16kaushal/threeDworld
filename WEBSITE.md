@@ -26,6 +26,11 @@ admin dashboard (`/admin`).
   `lib/server/data.ts`, tag `site`). Every admin change expires the tag, so the page
   updates right away without a redeploy.
 
+- **SEO**: title, description and structured data are in `lib/seo.ts`; `app/robots.ts` and
+  `app/sitemap.ts` make `/robots.txt` and `/sitemap.xml` (updated by admin changes too). With a
+  custom domain, set `NEXT_PUBLIC_SITE_URL` to it and redeploy, then submit
+  `<domain>/sitemap.xml` in Google Search Console.
+
 ## Setup
 
 ```bash
