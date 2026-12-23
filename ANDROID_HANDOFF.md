@@ -11,7 +11,7 @@ same pack, `config.json` and screen shape.
 
 ## New (22 December 2026): content sync and app updates
 
-The website now has two public endpoints: the app can get new wallpapers without a new APK, and tell
+The website now has three public endpoints: the app can get new wallpapers without a new APK, and tell
 users when there is a new APK. What to build: **section 11**. Rendering and the shader don't change.
 
 ## Latest update (18 December 2026): what to pick up
@@ -437,17 +437,36 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
 
 ## 11. Content sync and app updates (website API)
 
-New wallpapers and new APKs reach installed apps through two public endpoints on the website. No
+New wallpapers and new APKs reach installed apps through three public endpoints on the website. No
 key or login: **the app needs only the website's `https://` address** (ask the web side for it).
 Don't put Supabase or ImageKit keys in the APK; the database refuses the public key anyway.
 
 | Endpoint | For |
 |---|---|
+| `GET /api/sync-state` | Did anything change? Ask this first |
 | `GET /api/packs` | All published wallpapers: new, changed and removed ones, without a new APK |
 | `GET /api/app-update` | The latest APK: update dialog and notification |
 
 A shader or Kotlin change still needs a new APK. Wallpapers, titles, categories and config don't.
 The class names below are suggestions; fit them to the app.
+
+### `GET /api/sync-state`
+
+```json
+{
+  "packsVersion": "bedbe785eb088ec6",
+  "appVersionCode": 6,
+  "notBefore": "2026-12-23T10:35:00.000Z"
+}
+```
+
+- Send the saved `ETag` as `If-None-Match`. `304` (no body) means nothing changed: stop there.
+- `packsVersion` differs from the last synced one: fetch `/api/packs` (its `version` is the same
+  string). It is an opaque string, not a date: compare it only for equality.
+- `appVersionCode` is higher than `BuildConfig.VERSION_CODE`: fetch `/api/app-update`. It and
+  `notBefore` are `null` while no release is published.
+
+All three endpoints answer `500` when the database is unreachable: keep what's on the phone.
 
 ### `GET /api/packs`
 
@@ -516,26 +535,27 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
 
 ```json
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "apkUrl": "https://...",
-  "apkSize": "24 MB",
+  "versionCode": 6,
+  "versionName": "1.1.4",
+  "apkUrl": "https://github.com/deepika020405/3Ddemoproject/releases/download/v1.1.4/Auradepth-v1.1.4.apk",
+  "apkSize": "28 MB",
+  "apkSha256": "<64 lowercase hex digits>",
+  "notBefore": "2026-12-23T10:35:00.000Z",
   "releaseNotes": "New wallpapers and smoother motion.",
-  "forceUpdate": false,
-  "updatedAt": "2026-12-22T10:00:00.000Z"
+  "forceUpdate": false
 }
 ```
 
-Every field except `forceUpdate` can be `null`; until the first release is entered in the admin
-dashboard, most are. `apkSize` is display text and `releaseNotes` can have several lines.
+Until a complete release is entered in the admin dashboard, every field except `forceUpdate` is
+`null`. After that only `apkSize` and `releaseNotes` can be. `apkSize` is display text and `releaseNotes` can have several lines.
 
 **There is an update only when** `versionCode` and `apkUrl` are both set and
-`versionCode > BuildConfig.VERSION_CODE`. Compare the code, never `versionName`.
+`versionCode > BuildConfig.VERSION_CODE`, and only from `notBefore` on (5 minutes after publishing).
+Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `versionName`.
 
 - **Dialog** on app start: `versionName`, `apkSize`, `releaseNotes`, and the buttons **Update now** and
   **Later**. With `forceUpdate: true`, no Later button and the dialog can't be dismissed.
-- **Update now** opens `apkUrl` in the browser (`Intent.ACTION_VIEW`), which downloads it; the user
-  opens the file to install.
+- **Update now** downloads `apkUrl`, checks `apkSha256` and opens Android's installer.
 - A failed check shows nothing and never blocks the app.
 
 ### Background check and notifications (`UpdateCheckWorker`)
@@ -555,10 +575,10 @@ dashboard, most are. `apkSize` is display text and `releaseNotes` can have sever
 1. Raise `versionCode` (whole number, higher every time) and `versionName`.
 2. Build the release APK **with the same keystore as before**. Android refuses to install an update
    signed with another key, so back the keystore up and never commit it.
-3. Upload the APK somewhere with a public `https://` download link that works without a login (files on
-   a private GitHub repo's releases don't).
-4. Send the web side the link, `versionName`, `versionCode`, size and release notes. They enter them in
-   `/admin` → **APK & site**. Do this last: apps offer the update as soon as it's saved.
+3. Publish it on the GitHub releases of `deepika020405/3Ddemoproject` with its `.apk.sha256` file. The
+   repo must stay public. The dashboard accepts only links from there or from the website itself.
+4. Send the web side the link, `versionName`, `versionCode`, SHA-256, size and release notes. They enter them in
+   `/admin` → **APK & site**. Do this last: apps offer the update 5 minutes after it's saved.
 
 ### Done when
 

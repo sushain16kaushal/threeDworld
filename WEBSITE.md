@@ -31,6 +31,12 @@ admin dashboard (`/admin`).
   custom domain, set `NEXT_PUBLIC_SITE_URL` to it and redeploy, then submit
   `<domain>/sitemap.xml` in Google Search Console.
 
+- **Android app API** (public, read-only; contract in section 11 of
+  [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)): `/api/sync-state`, `/api/packs`, `/api/app-update`.
+  An APK release goes live from **APK & site** only when it is complete (link, version name and code,
+  SHA-256), hosted on the app's GitHub releases or this site, and downloadable. `npm test` covers it.
+  "This site" is `NEXT_PUBLIC_SITE_URL`, else Vercel's production domain.
+
 ## Setup
 
 ```bash

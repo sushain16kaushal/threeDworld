@@ -372,7 +372,7 @@ function SettingsForm() {
       setState({ error: err instanceof Error ? err.message : "Could not save." });
     }
   };
-  const field = (key: "apkUrl" | "apkVersion" | "apkSize" | "apkReleaseNotes") => ({
+  const field = (key: "apkUrl" | "apkVersion" | "apkSize" | "apkSha256" | "apkReleaseNotes") => ({
     value: settings[key] ?? "",
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setSettings({ ...settings, [key]: e.target.value }),
@@ -387,12 +387,16 @@ function SettingsForm() {
       <form onSubmit={save} className="glass mt-6 grid gap-5 rounded-3xl p-6">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-copy">APK download link</span>
-          <input className="input" type="url" placeholder="https://..." {...field("apkUrl")} />
+          <input className="input" type="url" placeholder="https://github.com/.../Auradepth-v1.1.4.apk" {...field("apkUrl")} />
+          <span className="mt-1 block text-xs text-copy-muted">
+            From the app&apos;s GitHub releases or this website. Saving checks that the file can be downloaded.
+            To take the release down, clear the link, version code and SHA-256.
+          </span>
         </label>
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-copy">Version (optional)</span>
-            <input className="input" placeholder="1.0.0" {...field("apkVersion")} />
+            <span className="mb-1.5 block text-sm font-medium text-copy">Version name</span>
+            <input className="input" placeholder="1.1.4" {...field("apkVersion")} />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-copy">File size (optional)</span>
@@ -403,7 +407,7 @@ function SettingsForm() {
           <h2 className="font-display text-lg font-semibold">App update</h2>
           <p className="mt-1 text-sm text-copy-muted">
             The Android app checks this. When the version code is higher than the installed app&apos;s,
-            it shows an update dialog and a notification.
+            it shows an update dialog and a notification, from 5 minutes after you publish.
           </p>
         </div>
         <label className="block">
@@ -424,6 +428,18 @@ function SettingsForm() {
             versionCode from app/build.gradle.kts of this APK. Raise it with every release.
           </span>
         </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-copy">SHA-256</span>
+          <input className="input" spellCheck={false} autoComplete="off" placeholder="64 characters" {...field("apkSha256")} />
+          <span className="mt-1 block text-xs text-copy-muted">
+            From the .apk.sha256 file of the same GitHub release. The app refuses a download that doesn&apos;t match.
+          </span>
+        </label>
+        {settings.apkNotBefore && (
+          <p className="text-sm text-copy-muted">
+            Apps offer the saved release from {new Date(settings.apkNotBefore).toLocaleString()}.
+          </p>
+        )}
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-copy">Release notes (optional)</span>
           <textarea className="input min-h-28" rows={4} placeholder="What's new in this version" {...field("apkReleaseNotes")} />

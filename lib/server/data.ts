@@ -46,10 +46,13 @@ type SettingsRow = {
   apkVersionCode?: number | null;
   apkReleaseNotes?: string | null;
   apkForceUpdate?: boolean;
+  // Missing (undefined) until migration 0004 has run.
+  apkSha256?: string | null;
+  apkNotBefore?: Date | null;
 };
 
 async function readSettings(): Promise<SiteSettings> {
-  // select *: works before migration 0003 has added its columns.
+  // select *: works before migrations 0003 and 0004 have added their columns.
   const [row] = await sql<SettingsRow[]>`select * from site_settings where id = 1`;
   if (!row) return EMPTY_SETTINGS;
   return {
@@ -57,6 +60,8 @@ async function readSettings(): Promise<SiteSettings> {
     apkVersion: row.apkVersion,
     apkSize: row.apkSize,
     apkVersionCode: row.apkVersionCode ?? null,
+    apkSha256: row.apkSha256 ?? null,
+    apkNotBefore: row.apkNotBefore?.toISOString() ?? null,
     apkReleaseNotes: row.apkReleaseNotes ?? null,
     apkForceUpdate: row.apkForceUpdate ?? false,
     updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
@@ -162,6 +167,7 @@ export async function updateSettings(s: Omit<SiteSettings, "updatedAt">) {
   await sql`
     update site_settings set apk_url = ${s.apkUrl}, apk_version = ${s.apkVersion},
       apk_size = ${s.apkSize}, apk_version_code = ${s.apkVersionCode},
+      apk_sha256 = ${s.apkSha256}, apk_not_before = ${s.apkNotBefore},
       apk_release_notes = ${s.apkReleaseNotes}, apk_force_update = ${s.apkForceUpdate}, updated_at = now()
     where id = 1`;
 }

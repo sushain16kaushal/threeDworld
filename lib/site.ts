@@ -28,6 +28,10 @@ export type SiteSettings = {
   apkSize: string | null;
   /** The APK's versionCode: the Android app offers the update when this is higher than its own. */
   apkVersionCode: number | null;
+  /** SHA-256 of the APK, 64 lowercase hex digits: the app checks its download against it. */
+  apkSha256: string | null;
+  /** Apps offer the release from this time on (ISO time). Set by the server on publish, read-only. */
+  apkNotBefore: string | null;
   apkReleaseNotes: string | null;
   /** The app's update dialog has no "Later" button. */
   apkForceUpdate: boolean;
@@ -40,6 +44,8 @@ export const EMPTY_SETTINGS: SiteSettings = {
   apkVersion: null,
   apkSize: null,
   apkVersionCode: null,
+  apkSha256: null,
+  apkNotBefore: null,
   apkReleaseNotes: null,
   apkForceUpdate: false,
   updatedAt: null,
