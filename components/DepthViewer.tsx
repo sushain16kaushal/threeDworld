@@ -2,6 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import {
+  FIREWORK_DEPTH,
+  FROST_DEPTH,
+  MAX_BURSTS,
+  TouchEffects,
+  WIPE_H,
+  WIPE_W,
+  clockHands,
+  fireworksNow,
+  touchToImage,
+} from "@/lib/interact";
 import { unlockZoomFactor, type MotionController, type WallpaperConfig } from "@/lib/motion";
 
 /** Served from /public, so the exact file the Android app uses is also what the web runs. */
@@ -45,11 +56,15 @@ type Props = {
   stress?: boolean;
   /** Hold the tilt here (each axis -1..1, before `vertical`) instead of following the input. */
   tiltOverride?: { x: number; y: number } | null;
+  /** The time for the clock and the midnight fireworks. Default: now. Keep it stable (useCallback). */
+  clock?: () => Date;
   /** Stop drawing (e.g. while scrolled off screen) to save battery. */
   paused?: boolean;
   /** Position + size of the viewer, e.g. "absolute inset-0". Default: "relative". */
   className?: string;
 };
+
+const realClock = () => new Date();
 
 type VideoLoop = { video: HTMLVideoElement; texture: THREE.VideoTexture | null };
 
@@ -106,6 +121,7 @@ export default function DepthViewer({
   replayToken = 0,
   stress = false,
   tiltOverride = null,
+  clock = realClock,
   paused = false,
   className,
 }: Props) {
@@ -123,6 +139,10 @@ export default function DepthViewer({
   const stressRef = useRef(stress);
   const tiltOverrideRef = useRef(tiltOverride);
   const pausedRef = useRef(paused);
+  const clockRef = useRef(clock);
+  const [touch] = useState(() => new TouchEffects());
+  /** uOffset as last drawn, to find what a touch lands on. */
+  const offsetRef = useRef({ x: 0, y: 0 });
   const texturesRef = useRef<Textures | null>(null);
   const videoRef = useRef<VideoLoop | null>(null);
   /** When the wallpaper last appeared (performance.now()), for the unlock-zoom animation. */
@@ -136,7 +156,8 @@ export default function DepthViewer({
     stressRef.current = stress;
     tiltOverrideRef.current = tiltOverride;
     pausedRef.current = paused;
-  }, [config, showDepth, stress, tiltOverride, paused]);
+    clockRef.current = clock;
+  }, [config, showDepth, stress, tiltOverride, paused, clock]);
 
   // ---- WebGL setup: once per mount ----
   useEffect(() => {
@@ -159,6 +180,11 @@ export default function DepthViewer({
     const scene = new THREE.Scene();
     const camera = new THREE.Camera(); // unused by the shader, but render() needs one
     const geometry = new THREE.PlaneGeometry(2, 2);
+    // The wiped part of the frost, redrawn on the CPU while it changes.
+    const wipeTexture = new THREE.DataTexture(touch.wipe, WIPE_W, WIPE_H, THREE.RedFormat);
+    wipeTexture.magFilter = THREE.LinearFilter;
+    wipeTexture.minFilter = THREE.LinearFilter;
+    wipeTexture.needsUpdate = true;
     const uniforms = {
       uImage: { value: null as THREE.Texture | null },
       uDepth: { value: null as THREE.Texture | null },
@@ -203,6 +229,16 @@ export default function DepthViewer({
       uWind: { value: 0 },
       uWindArea: { value: new THREE.Vector4(0, 0, 1, 1) },
       uPetals: { value: 0 },
+      uSnow: { value: 0 },
+      uSnowFront: { value: 1 },
+      uFrost: { value: 0 },
+      uFrostArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uWipe: { value: wipeTexture },
+      uFireworks: { value: 0 },
+      uBursts: { value: Array.from({ length: MAX_BURSTS }, () => new THREE.Vector4()) },
+      uClock: { value: 0 },
+      uClockArea: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.05) },
+      uClockHands: { value: new THREE.Vector3() },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -299,6 +335,21 @@ export default function DepthViewer({
       uniforms.uWind.value = cfg.wind * fx;
       uniforms.uWindArea.value.set(cfg.windArea[0], 1 - cfg.windArea[3], cfg.windArea[2], 1 - cfg.windArea[1]);
       uniforms.uPetals.value = cfg.petals * fx;
+      uniforms.uSnow.value = cfg.snow * fx;
+      uniforms.uSnowFront.value = cfg.snowFront;
+      uniforms.uFrost.value = cfg.frost * fx;
+      uniforms.uFrostArea.value.set(cfg.frostArea[0], 1 - cfg.frostArea[3], cfg.frostArea[2], 1 - cfg.frostArea[1]);
+      const time = clockRef.current();
+      uniforms.uFireworks.value = fireworksNow(cfg, time) * fx;
+      uniforms.uClock.value = cfg.clock * fx;
+      if (cfg.clock > 0) {
+        const [cx0, cy0, cx1, cy1] = cfg.clockArea;
+        uniforms.uClockArea.value.set((cx0 + cx1) / 2, 1 - (cy0 + cy1) / 2, (cx1 - cx0) / 2, (cy1 - cy0) / 2);
+        uniforms.uClockHands.value.set(...clockHands(time));
+      }
+      if (touch.update(dt, now)) wipeTexture.needsUpdate = true;
+      touch.bursts.forEach((b, i) => uniforms.uBursts.value[i].set(b.x, b.y, b.age, b.size));
+      offsetRef.current = { x: offset.x, y: offset.y };
       uniforms.uStress.value = stressRef.current ? 1 : 0;
 
       renderer.render(scene, camera);
@@ -310,11 +361,12 @@ export default function DepthViewer({
       cancelAnimationFrame(frame);
       observer.disconnect();
       geometry.dispose();
+      wipeTexture.dispose();
       material?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [motion]);
+  }, [motion, touch]);
 
   // ---- Textures: reload when the wallpaper changes ----
   useEffect(() => {
@@ -417,8 +469,38 @@ export default function DepthViewer({
     [],
   );
 
+  // ---- Touch: wipe the frost, set off fireworks (finger, or the mouse with its button down) ----
+  const touchPoint = (e: React.PointerEvent<HTMLElement>, depth: number) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const sx = (e.clientX - r.left) / r.width;
+    const sy = (e.clientY - r.top) / r.height;
+    return touchToImage(sx, sy, depth, offsetRef.current, r.width / r.height, imageAspect, config);
+  };
+  const interactions =
+    config.frost > 0 || config.fireworks > 0
+      ? {
+          onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+            if (!e.isPrimary || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId); // the release arrives even outside
+            if (config.frost > 0) touch.wipeTo(touchPoint(e, FROST_DEPTH));
+            if (config.fireworks > 0) touch.startCharge(touchPoint(e, FIREWORK_DEPTH), performance.now());
+          },
+          onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+            if (!e.isPrimary || !(e.buttons & 1)) return;
+            if (config.frost > 0) touch.wipeTo(touchPoint(e, FROST_DEPTH));
+            if (config.fireworks > 0) touch.moveCharge(touchPoint(e, FIREWORK_DEPTH));
+          },
+          onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+            if (!e.isPrimary) return;
+            touch.endWipe();
+            touch.releaseCharge(performance.now());
+          },
+          onPointerCancel: () => touch.cancel(),
+        }
+      : null;
+
   return (
-    <div className={`overflow-hidden bg-black ${className ?? "relative"}`}>
+    <div className={`overflow-hidden bg-black ${className ?? "relative"}`} {...interactions}>
       {/* three.js owns this element's children; React leaves it alone. */}
       <div ref={containerRef} className="absolute inset-0" />
       {(loading || error) && (

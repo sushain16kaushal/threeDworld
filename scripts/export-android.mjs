@@ -14,7 +14,7 @@
  *     packs/<id>/image.webp, depth.png, config.json, and bg.webp / loop.mp4 where index.json
  *       has "bg": true / "loop": true
  *   reference/                 to port from and compare with, not to ship
- *     lib/motion.ts, lib/crop.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
+ *     lib/motion.ts, lib/crop.ts, lib/interact.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
  *     frames/<id>/rest.webp, left.webp, right.webp, effects.webp
  *
  * The frames are the web preview's own renders at 1080 × 2400, so the Android side has a
@@ -32,7 +32,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, "android-dev");
 /** The pack files the app uses (thumb.webp is for the web preview only). */
 const PACK_FILES = ["image.webp", "depth.png", "config.json"];
-const REFERENCE = ["lib/motion.ts", "lib/crop.ts", "components/DepthViewer.tsx", "WALLPAPER_PARAMS.md"];
+const REFERENCE = ["lib/motion.ts", "lib/crop.ts", "lib/interact.ts", "components/DepthViewer.tsx", "WALLPAPER_PARAMS.md"];
 const withFrames = !process.argv.includes("--no-frames");
 
 /** Reference frames: preview query for each. Full tilt holds uOffset at (∓1, vertical). */

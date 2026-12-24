@@ -14,6 +14,12 @@ same pack, `config.json` and screen shape.
 The website now has three public endpoints: the app can get new wallpapers without a new APK, and tell
 users when there is a new APK. What to build: **section 11**. Rendering and the shader don't change.
 
+## New (24 December 2026): winter pack, touch, clock
+
+Needs a **new APK**: the shader changed, and there is new Kotlin to write. See "Touch, clock and snow" in
+section 7. An older app ignores the new keys, so it would show `winter-clocktower` with an **empty clock
+face**, and the other winter wallpapers without snow, frost or fireworks.
+
 ## Latest update (18 December 2026): what to pick up
 
 Take the whole update at once: make a fresh export (**Getting the files** in section 2: you can run
@@ -123,6 +129,8 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "flicker": 0, "traffic": 0, "flare": 0, "flareAt": [0.5, 0.2],
   "glass": 0, "glassArea": [0, 0, 1, 1],
   "wind": 0, "windArea": [0.3, 0.3, 0.7, 0.7], "petals": 0,
+  "snow": 0, "snowFront": 1, "frost": 0, "frostArea": [0, 0, 1, 1],
+  "fireworks": 0, "midnight": 0, "clock": 0, "clockArea": [0.35, 0.45, 0.65, 0.6],
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -144,6 +152,8 @@ These are the defaults. Merge the file over them.
 | `dof` | Depth of field strength 0–1, 0 = off. Goes to `uDof` |
 | `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
 | `light`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`, `traffic`, `flare`, `glass`, `wind`, `petals` | More effect strengths 0–1, straight to `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals`. 0 = off. A missing key is 0. What each does: the shader header |
+| `snow`, `snowFront`, `frost`, `fireworks`, `midnight`, `clock` | See "Touch, clock and snow" in section 7. `snow` → `uSnow`, `snowFront` → `uSnowFront` (default 1), `frost` → `uFrost`, `clock` → `uClock` |
+| `frostArea`, `clockArea` | `frostArea` → `uFrostArea` like `glassArea`. `clockArea` → `uClockArea` (centre and radii) like `spinArea` |
 | `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |
 | `spinAngle` | Degrees, −90..90, + = clockwise on screen. Goes to `uSpinAngle = −spinAngle · π / 180` |
 | `fallArea`, `glassArea`, `windArea` | `[x0, y0, x1, y1]`: where `fall` / `glass` / `wind` happen. Go to `uFallArea` / `uGlassArea` / `uWindArea = (x0, 1 − y1, x1, 1 − y0)` |
@@ -385,11 +395,27 @@ CPU if you need it (e.g. for a picker thumbnail that shows the real crop).
 - Loading a new pack: read `config.json`, merge over the defaults, upload both textures, set `shownAt = now`.
 - The system wallpaper picker's preview (`isPreview()`) should behave the same.
 
+### Touch, clock and snow
+
+Port `lib/interact.ts` (no web dependencies, tested in `tests/interact.test.ts`). Snow needs only its two uniforms.
+
+- **Touches:** call `setTouchEventsEnabled(true)` in the engine when `frost` or `fireworks` is above 0, and handle
+  `onTouchEvent` on the render thread. Many launchers keep long presses and page swipes for themselves and send
+  `ACTION_CANCEL`: call `cancel()` then. The lock screen usually sends no touches at all.
+- **Where a touch lands:** `touchToImage(x / width, y / height, depth, uOffset, …)`, with `FROST_DEPTH` for frost and
+  `FIREWORK_DEPTH` for fireworks. It needs `cropWindow` from `lib/crop.ts`.
+- **Frost:** `ACTION_DOWN` / `ACTION_MOVE` → `wipeTo`, `ACTION_UP` → `endWipe`. When `update()` returns true, upload
+  `wipe` to `uWipe`: a fifth texture, 64 × 128, `GL_LUMINANCE` / `GL_UNSIGNED_BYTE`, `GL_LINEAR`, `GL_CLAMP_TO_EDGE`,
+  row 0 = bottom of the image (don't flip it). Always bind it, all zeros at first.
+- **Fireworks:** down → `startCharge`, move → `moveCharge`, up → `releaseCharge`. Every frame set `uBursts[4]` with
+  `glUniform4fv`: `(x, y, age, size)`. `uFireworks = fireworksNow(config, localTime)`.
+- **Clock:** `uClockHands = clockHands(localTime)`, every frame. A wallpaper with only a clock can draw once a second.
+
 ## 8. Performance and battery
 
 - **Frame rate:** 30 fps is enough. Render continuously while any of `glow`, `fog`, `rain`, `surf`,
   `sparkle`, `leaves`, `fireflies`, `stars`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`,
-  `traffic`, `glass`, `wind` or `petals` is above 0, or while `autoSway` is on (it never stops moving). `light`, `flare`,
+  `traffic`, `glass`, `wind`, `petals`, `snow`, `fireworks` or `clock` is above 0 (or wiped frost or a touch's firework is still changing), or while `autoSway` is on (it never stops moving). `light`, `flare`,
   `sheen` and `dof` don't animate. Otherwise, stop
   drawing once `|target − offset|` is below ~0.0005 and redraw when the sensor moves it again.
 - **Uniform count:** the shader has about 45 uniforms (~58 floats) and 4 textures (ES 2.0 guarantees 8). Every current phone allows far

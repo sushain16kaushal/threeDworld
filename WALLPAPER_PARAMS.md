@@ -56,6 +56,14 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `wind` | `0` | 0 – 1 | Wind: hair, cloth, grass and leaves inside `windArea` sway, with gusts. The box's edges stay put, its middle moves most |
 | `windArea` | `[0.3, 0.3, 0.7, 0.7]` | 4 × 0 – 1 | What `wind` moves (preview: Draw wind). Draw it over the loose part (hair below the head, a dress's hem), not the whole figure |
 | `petals` | `0` | 0 – 1 | Pink cherry blossom petals drift down at three depths, hidden behind near objects |
+| `snow` | `0` | 0 – 1 | Snow at five depths, hidden behind near objects, big soft flakes in front |
+| `snowFront` | `1` | 0 – 1 | Depth of the nearest flakes. 1 = in front of everything; below a window frame's depth keeps the snow outside |
+| `frost` | `0` | 0 – 1 | Frost on the glass in `frostArea`. **Touch:** a finger wipes it off, it freezes over again in 9 s |
+| `frostArea` | `[0, 0, 1, 1]` | 4 × 0 – 1 | Where the frosted glass is (preview: Draw frost) |
+| `fireworks` | `0` | 0 – 1 | Fireworks in the far sky, behind everything. **Touch:** a tap sets one off there, holding (up to 1.5 s) makes it bigger |
+| `midnight` | `0` | 0 – 1 | `fireworks` at this strength for the first 5 minutes after midnight (preview: Test midnight) |
+| `clock` | `0` | 0 – 1 | Clock hands with the phone's time on a blank face |
+| `clockArea` | `[0.35, 0.45, 0.65, 0.6]` | 4 × 0 – 1 | The box around the round clock face (preview: Draw clock) |
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
@@ -118,6 +126,11 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | Water Shoreline | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Water Splash | **0.09** | **1.109** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 | Water Wave | **0.11** | **1.18** | 0.1 | **0.5** | **0.45** | 1.5 | true | **0.34** | **0.7** | 0.1 | yes |
+| Winter Clocktower | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Winter Couple | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Winter Santa | **0.15** | **1.22** | 0.1 | 0 | 0.2 | 1.5 | **false** | **0.6** | 0 | 0.1 | yes |
+| Winter Skyline | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
+| Winter Window | **0.12** | **1.147** | 0.1 | 0 | 0.2 | 1.5 | true | 0.5 | 0 | 0.1 | yes |
 
 **bg layer** = the pack has `bg.webp` (`npm run bg`): the gaps a tilt opens next to near objects show painted
 background, so movement can go further than without it. It is still capped at 0.12 (0.08 to 0.09 for
@@ -152,6 +165,11 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 |
 | Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 |
 | Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 |
+| Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 |
+| Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · fireworks 0.7 |
+| Winter Santa | none | fog 0.2 · stars 1 · flicker 0.5 · snow 0.9 |
+| Winter Skyline | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.7 · snow 0.6 · fireworks 1 |
+| Winter Window | sheen 0.3 · light 0.6 | fog 0.2 · flicker 0.8 · snow 0.9 · frost 1 |
 
 ### Framing per wallpaper
 
@@ -182,6 +200,11 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | water-shoreline | smart | `[0, 0.747, 0.398, 0.854]` |
 | water-splash | smart | `[0.155, 0.484, 0.85, 0.699]` |
 | water-wave | smart | `[0, 0.098, 0.398, 0.821]` |
+| winter-clocktower | smart | `[0.256, 0.159, 0.756, 0.389]` |
+| winter-couple | smart | `[0.25, 0.614, 0.648, 0.73]` |
+| winter-santa | cover | `[0, 0.487, 0.761, 0.835]` |
+| winter-skyline | smart | `[0, 0.572, 0.473, 0.77]` |
+| winter-window | cover | `[0, 0, 1, 0.679]` |
 
 ---
 
@@ -472,6 +495,16 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.098, 0.398, 0.821]`** |
 
+### Winter pack
+
+Their settings are in the tables of section 2. Areas: `winter-window` frostArea `[0.1, 0.08, 0.9, 0.73]`, snowFront `0.3`; `winter-clocktower` clockArea `[0.347, 0.474, 0.661, 0.629]`.
+
+- **`winter-santa`: don't run `npm run bg -- --force` on it.** Its `bg.webp` is made by hand: Santa hides behind the
+  chimney in it (source: `images/layers/winter-santa-bg.png`) and shows only when you tilt. autoSway is off so he isn't
+  given away, and `light` and `sheen` are off because they would shade him like the chimney's edge.
+- **`winter-skyline`:** its depth map was made with `npm run depth -- --only winter-skyline --far-lift 0.08`. Without the
+  lift the towers are as far as the sky, and fireworks show in front of them.
+
 ## 4. Fixed constants (same for every wallpaper, not in config.json)
 
 ### Motion (`lib/motion.ts`)
@@ -513,6 +546,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 |---|---|---|
 | `--dilate` | `3` | Grows near objects' edges by N px (0 = off) |
 | `--blur` | `1` | Depth smoothing after that, Gaussian sigma in px (0 = off) |
+| `--far-lift` | `0` | Pushes a far skyline this much (0–0.3) nearer than the sky, when the model sees both as equally far |
 | `--only` | — | Only images whose name contains this text, e.g. `--only street` |
 | `--reset-config` | off | Overwrite existing config.json files with the defaults |
 | Model | `onnx-community/depth-anything-v2-small` | Depth estimation model |

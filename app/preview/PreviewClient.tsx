@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DepthViewer from "@/components/DepthViewer";
 import { useMotionInput, type MotionSource } from "@/lib/useMotionInput";
 import { DEFAULT_CONFIG, MotionController, TILT_RANGE_DEG, edgeCheck, minZoom, type WallpaperConfig } from "@/lib/motion";
@@ -71,6 +71,14 @@ const toExportJson = (c: WallpaperConfig) =>
       wind: +c.wind.toFixed(2),
       windArea: c.windArea.map((v) => +v.toFixed(3)),
       petals: +c.petals.toFixed(2),
+      snow: +c.snow.toFixed(2),
+      snowFront: +c.snowFront.toFixed(2),
+      frost: +c.frost.toFixed(2),
+      frostArea: c.frostArea.map((v) => +v.toFixed(3)),
+      fireworks: +c.fireworks.toFixed(2),
+      midnight: +c.midnight.toFixed(2),
+      clock: +c.clock.toFixed(2),
+      clockArea: c.clockArea.map((v) => +v.toFixed(3)),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -143,6 +151,11 @@ type EffectKey =
   | "wind"
   | "leaves"
   | "petals"
+  | "snow"
+  | "frost"
+  | "fireworks"
+  | "midnight"
+  | "clock"
   | "fireflies"
   | "stars";
 
@@ -164,13 +177,16 @@ const ANIMATED: EffectKey[] = [
   "wind",
   "leaves",
   "petals",
+  "snow",
+  "fireworks",
+  "midnight",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "flareAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "flareAt";
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -181,6 +197,8 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
     button: "Draw wind",
     hint: "Drag a box over what the wind moves: loose hair, a dress, grass, leaves. Its edges stay put, the middle sways most.",
   },
+  frostArea: { effect: "frost", button: "Draw frost", hint: "Drag a box over the window glass. The frame and what stands in front of it stay clear." },
+  clockArea: { effect: "clock", button: "Draw clock", hint: "Drag a box around the round clock face." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -205,6 +223,11 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "wind", label: "Wind", help: "Hair, cloth, grass or leaves in the box (Draw wind) sway, with gusts" },
   { key: "leaves", label: "Falling leaves", help: "Autumn leaves tumble down at three depths, behind near objects" },
   { key: "petals", label: "Sakura petals", help: "Pink cherry blossom petals drift down at three depths, behind near objects" },
+  { key: "snow", label: "Snow", help: "Snow falls at five depths, behind near objects, with big soft flakes in front" },
+  { key: "frost", label: "Frost", help: "Frost on the glass (Draw frost). Drag over the wallpaper to wipe it off; it freezes over again" },
+  { key: "fireworks", label: "Fireworks", help: "Fireworks in the far sky, behind everything. Tap the wallpaper to set one off, hold for a bigger one" },
+  { key: "midnight", label: "Midnight show", help: "Fireworks for the first 5 minutes after midnight" },
+  { key: "clock", label: "Clock", help: "Hands with the real time on a blank clock face (Draw clock)" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
@@ -239,6 +262,15 @@ export default function PreviewClient({
   const [hold, setHold] = useState<Hold>("live");
   /** Animated effects (ANIMATED) off: frames that don't depend on time. */
   const [noFx, setNoFx] = useState(false);
+  /** Added to the real time, to try the midnight show (ms). */
+  const [clockShift, setClockShift] = useState(0);
+  // Reference frames (fx=0) always show 10:10.
+  const clock = useCallback(() => (noFx ? new Date(2026, 0, 1, 10, 10, 0) : new Date(Date.now() + clockShift)), [noFx, clockShift]);
+  const testMidnight = () => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    setClockShift(midnight.getTime() - 5000 - Date.now());
+  };
   /** Use the pack's background layer, when it has one (off: compare with the stretched gaps). */
   const [useBg, setUseBg] = useState(true);
   /** Play the pack's video loop, when it has one (off: the still image). */
@@ -265,7 +297,7 @@ export default function PreviewClient({
 
   // Links can open a pack on a screen shape: /preview?pack=water-wave&screen=9x21&safe=1
   // Also: tilt=center|left|right holds the tilt, stress=1, lock=1, fx=0 (animated effects off),
-  // bg=0 (no background layer), loop=0 (the still, not the video loop), clean=1 (no UI: used to render the reference frames for Android).
+  // midnight=1 (the clock starts 5 s before midnight), bg=0 (no background layer), loop=0 (the still, not the video loop), clean=1 (no UI: used to render the reference frames for Android).
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const pack = q.get("pack");
@@ -279,6 +311,7 @@ export default function PreviewClient({
       const tilt = q.get("tilt");
       if (tilt === "left" || tilt === "right" || tilt === "center") setHold(tilt);
       if (q.get("fx") === "0") setNoFx(true);
+      if (q.get("midnight") === "1") testMidnight();
       if (q.get("bg") === "0") setUseBg(false);
       if (q.get("loop") === "0") setUseLoop(false);
       if (q.get("clean") === "1") setCleanView(true);
@@ -386,6 +419,7 @@ export default function PreviewClient({
   }
 
   const edges = edgeCheck(config);
+  const touchable = config.frost > 0 || config.fireworks > 0;
   const imageAspect = active.width / active.height;
   const crop = cropWindow(screenAspect, imageAspect, config);
   const zone = safeZone(imageAspect, config);
@@ -413,7 +447,9 @@ export default function PreviewClient({
         style={{ "--frame": `${device.w} / ${device.h}` } as React.CSSProperties}
         className="@container relative flex-1 touch-none select-none md:aspect-(--frame) md:h-full md:max-w-full md:max-h-225 md:flex-none 2xl:max-h-300 md:overflow-hidden md:rounded-4xl md:ring-1 md:ring-white/10"
         {...touchHandlers}
-        onClick={() => cleanView && setCleanView(false)}
+        // A single tap wipes frost or sets off a firework on the wallpapers that have them.
+        onClick={() => cleanView && !touchable && setCleanView(false)}
+        onDoubleClick={() => cleanView && setCleanView(false)}
       >
         <DepthViewer
           className="absolute inset-0"
@@ -427,6 +463,7 @@ export default function PreviewClient({
           showDepth={showDepth}
           stress={stress}
           tiltOverride={HOLDS[hold]}
+          clock={clock}
           replayToken={replayToken}
         />
 
@@ -446,7 +483,7 @@ export default function PreviewClient({
         {cleanView && cleanHint && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 grid place-items-center">
             <span className="rounded-full bg-black/60 px-4 py-2 text-sm text-white/90 backdrop-blur">
-              Tap the wallpaper to show controls
+              {touchable ? "Double-tap" : "Tap"} the wallpaper to show controls
             </span>
           </div>
         )}
@@ -828,6 +865,26 @@ export default function PreviewClient({
                   onChange={(spinAngle) => updateConfig({ spinAngle })}
                 />
               )}
+              {config.snow > 0 && (
+                <Slider
+                  label="Snow in front"
+                  hint="1 = in front of all"
+                  title="Depth of the nearest flakes. Lower it below a window frame's grey level in the depth map to keep the snow outside"
+                  value={config.snowFront}
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  digits={2}
+                  onChange={(snowFront) => updateConfig({ snowFront })}
+                />
+              )}
+              {config.midnight > 0 && (
+                <div className="mb-3">
+                  <PanelButton onClick={() => (clockShift ? setClockShift(0) : testMidnight())}>
+                    {clockShift ? "Back to real time" : "Test midnight"}
+                  </PanelButton>
+                </div>
+              )}
               {(Object.keys(PLACES) as PlaceKey[]).some((key) => config[PLACES[key].effect] > 0) && (
                 <div className="mb-3">
                   <div className="flex flex-wrap gap-2">
@@ -983,7 +1040,7 @@ function CropMap(props: {
     };
   };
   const { mode } = props;
-  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea";
+  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea";
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = uvAt(e);

@@ -137,6 +137,8 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
   "flicker": 0, "traffic": 0, "flare": 0, "flareAt": [0.5, 0.2],
   "glass": 0, "glassArea": [0, 0, 1, 1],
   "wind": 0, "windArea": [0.3, 0.3, 0.7, 0.7], "petals": 0,
+  "snow": 0, "snowFront": 1, "frost": 0, "frostArea": [0, 0, 1, 1],
+  "fireworks": 0, "midnight": 0, "clock": 0, "clockArea": [0.35, 0.45, 0.65, 0.6],
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -180,6 +182,7 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `wind`      | Wind: hair, cloth, grass and leaves inside `windArea` sway, a wave running along the wind with a flutter on top and gusts. The box's edges stay put, its middle moves most. 0 = off. **Animates constantly.** |
 | `windArea`  | `[x0, y0, x1, y1]` (0–1 from the top-left): what the wind moves (Draw wind). Draw it over the loose part (the hair below the head, a dress's hem), not the whole figure. |
 | `petals`    | Pink cherry blossom petals drift down at three depths, hidden behind near objects. 0 = off. **Animates constantly.** |
+| `snow`, `frost`, `fireworks`, `midnight`, `clock` | Winter effects, some with touch: see `WALLPAPER_PARAMS.md` |
 | `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s, with depth: near things start a little larger than far ones (like a camera pulling back). 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
 | `focusX`, `focusY` | Framing: the image point (0–1, 0 = left / top) the crop is centred on when the screen's aspect differs from the image's. 0.5 = centre. The shader stops the crop early if the tilt would run off the image edge. Pass to the shader as `uFocus = (focusX, 1 − focusY)`. |
 | `fit` | `"smart"`: the subject is never cut off; zooms out with a blurred fill when needed, otherwise the same as cover. `"cover"`: always fill the screen. Shader: `uFit` = 1 / 0. |

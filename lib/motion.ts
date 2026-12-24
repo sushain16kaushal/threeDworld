@@ -101,6 +101,25 @@ export type WallpaperConfig = {
   windArea: [number, number, number, number];
   /** Cherry blossom petals drift down at three depths, behind near objects. Animates constantly. */
   petals: number;
+  /** Snow falls at five depths, hidden behind near objects, big soft flakes in front. Animates constantly. */
+  snow: number;
+  /**
+   * Depth of the nearest flakes, 0..1. 1 = in front of everything. Below a window frame's depth
+   * keeps the snow outside the window.
+   */
+  snowFront: number;
+  /** Frost on the glass in frostArea. A finger wipes it off and it freezes over again (lib/interact.ts). */
+  frost: number;
+  /** Where the frosted glass is, [x0, y0, x1, y1] (0..1, top-left origin). Near objects stay in front of it. */
+  frostArea: [number, number, number, number];
+  /** Fireworks in the far sky, behind everything; a tap sets one off there, holding makes it bigger. Animates constantly. */
+  fireworks: number;
+  /** Strength of `fireworks` for the first 5 minutes after midnight, local time. 0 = no show. */
+  midnight: number;
+  /** Clock hands with the real time on the blank clock face in clockArea. */
+  clock: number;
+  /** The clock face, [x0, y0, x1, y1] (0..1, top-left origin): the box around the circle. */
+  clockArea: [number, number, number, number];
   /**
    * Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off.
    * It has depth too: near things start a little larger than far ones (UNLOCK_DEPTH in the shader).
@@ -162,6 +181,14 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   wind: 0,
   windArea: [0.3, 0.3, 0.7, 0.7],
   petals: 0,
+  snow: 0,
+  snowFront: 1,
+  frost: 0,
+  frostArea: [0, 0, 1, 1],
+  fireworks: 0,
+  midnight: 0,
+  clock: 0,
+  clockArea: [0.35, 0.45, 0.65, 0.6],
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,

@@ -25,6 +25,8 @@
  *   npm run depth -- --only street    only images whose name contains "street"
  *   npm run depth -- --dilate 5       grow near objects' edges by 5 px (default 3, 0 = off)
  *   npm run depth -- --blur 2         depth smoothing after that (Gaussian sigma in px, default 1, 0 = off)
+ *   npm run depth -- --far-lift 0.08  push a far skyline this much nearer than the sky, when the model
+ *                                     sees both as equally far (fireworks and snow then go behind it)
  *   npm run depth -- --reset-config   also overwrite existing config.json with the defaults
  */
 
@@ -79,6 +81,14 @@ const DEFAULT_CONFIG = {
   wind: 0,
   windArea: [0.3, 0.3, 0.7, 0.7],
   petals: 0,
+  snow: 0,
+  snowFront: 1,
+  frost: 0,
+  frostArea: [0, 0, 1, 1],
+  fireworks: 0,
+  midnight: 0,
+  clock: 0,
+  clockArea: [0.35, 0.45, 0.65, 0.6],
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,
@@ -94,11 +104,17 @@ const argValue = (name) => {
 };
 const DILATE = Number(argValue("--dilate") ?? 3);
 const BLUR = Number(argValue("--blur") ?? 1);
+const FAR_LIFT = Number(argValue("--far-lift") ?? 0);
 const ONLY = argValue("--only");
 const RESET_CONFIG = args.includes("--reset-config");
 
 if (!Number.isFinite(BLUR) || BLUR < 0 || !Number.isInteger(DILATE) || DILATE < 0) {
   console.error("--blur must be a number >= 0 and --dilate a whole number >= 0");
+  process.exit(1);
+}
+
+if (!(FAR_LIFT >= 0 && FAR_LIFT <= 0.3)) {
+  console.error("--far-lift must be a number from 0 to 0.3");
   process.exit(1);
 }
 
@@ -130,6 +146,19 @@ function dilate(src, width, height, radius) {
     }
   }
   return out;
+}
+
+/**
+ * Everything that isn't quite the sky (depth 0) moves up by `lift` (0..1), the rest squeezes in
+ * above it. The order of depths stays the same.
+ */
+function liftFar(src, lift) {
+  if (lift <= 0) return src;
+  const lut = Uint8Array.from({ length: 256 }, (_, v) => {
+    const t = Math.min(1, Math.max(0, v - 1) / 2); // levels 0-1 = sky, 3 and up = something
+    return Math.round(lift * 255 * t + v * (1 - lift));
+  });
+  return src.map((v) => lut[v]);
 }
 
 const exists = (p) => access(p).then(() => true, () => false);
@@ -198,7 +227,7 @@ async function main() {
     // so white = near and black = far, as the shader expects.
     const { depth } = await estimateDepth(new RawImage(data, width, height, 3));
 
-    const grown = dilate(depth.data, depth.width, depth.height, DILATE);
+    const grown = dilate(liftFar(depth.data, FAR_LIFT), depth.width, depth.height, DILATE);
     let depthImg = sharp(Buffer.from(grown), {
       raw: { width: depth.width, height: depth.height, channels: 1 },
     });
