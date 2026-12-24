@@ -33,18 +33,38 @@ same pack, `config.json` and screen shape.
 
 ---
 
+## Start here (24 December 2026): winter pack, touch, clock
+
+**Needs a new APK, wanted before 31 December.** Five new wallpapers (`winter-*`) use effects that aren't in
+the released app. Work in this order; each step can ship on its own.
+
+1. **Shader, packs and uniforms (do this first).** Replace `parallax.frag` and the packs, then set the new
+   uniforms (section 4, "Winter uniforms"). This alone brings the snow, the frost and the fireworks that go off by
+   themselves. Two easy mistakes: `uSnowFront` must be **1.0** when the key is missing (0 puts all the snow behind everything), and
+   `uWipe` must be bound to an all-zero texture (a wrong one can hide the frost).
+2. **Clock:** `uClockArea` and `uClockHands` for `winter-clocktower`, and the midnight show.
+3. **Touch:** a finger wipes the frost off, a tap sets off a firework, holding makes it bigger.
+
+Steps 2 and 3: "Touch, clock and snow" in section 7. The checks are in section 9, "Winter pack".
+
+| Pack | Uses | On the live website |
+|---|---|---|
+| `winter-window` | frost, snow (outside the window only), touch | yes |
+| `winter-santa` | snow. Santa hides behind the chimney and shows only at a tilt: `autoSway` is off on purpose | yes |
+| `winter-couple` | fireworks, snow, touch | yes |
+| `winter-skyline` | fireworks behind the towers, snow, touch | yes |
+| `winter-clocktower` | clock, fireworks for 5 minutes after midnight, snow | **no: waits for the APK with step 2** |
+
+Released apps ignore the new keys: they get the four live packs through the sync, without snow, frost or
+fireworks. In them `winter-clocktower` would have an empty clock face. **Tell the web side when the APK with
+step 2 is out**, so it can publish that pack.
+
 ## New (22 December 2026): content sync and app updates
 
 The website now has three public endpoints: the app can get new wallpapers without a new APK, and tell
 users when there is a new APK. What to build: **section 11**. Rendering and the shader don't change.
 
-## New (24 December 2026): winter pack, touch, clock
-
-Needs a **new APK**: the shader changed, and there is new Kotlin to write. See "Touch, clock and snow" in
-section 7. An older app ignores the new keys, so it would show `winter-clocktower` with an **empty clock
-face**, and the other winter wallpapers without snow, frost or fireworks.
-
-## Latest update (18 December 2026): what to pick up
+## Update of 18 December 2026: what to pick up
 
 Take the whole update at once: make a fresh export (**Getting the files** in section 2: you can run
 it yourself with `--no-frames`) and replace the shader, the packs and this file.
@@ -274,6 +294,19 @@ depth map, `uBlur` and `bg.webp` stay the still's: only `uImage` changes.
 | `uSpinArea`, `uSpinAngle`, `uFallArea`, `uFlareAt`, `uGlassArea`, `uWindArea` | from `spinArea`, `spinAngle`, `fallArea`, `flareAt`, `glassArea`, `windArea` (section 3). Only read when their effect is above 0 |
 | `uStress` | always `0.0` (a preview-only debug view) |
 
+**Winter uniforms** (24 December 2026):
+
+| Uniform | Type | Value |
+|---|---|---|
+| `uSnow`, `uFrost`, `uClock` | float | `snow`, `frost`, `clock` |
+| `uSnowFront` | float | `snowFront`, default **1.0** |
+| `uFrostArea` | vec4 | `frostArea` as `(x0, 1 − y1, x1, 1 − y0)` |
+| `uWipe` | sampler2D | the wiped part of the frost, 64 × 128. All zeros until there's touch code. Give it its own texture unit |
+| `uFireworks` | float | `fireworks`; with the clock step `fireworksNow(config, localTime)`, which adds `midnight` |
+| `uBursts` | vec4[4] | touch fireworks. All zeros until there's touch code. Location: `glGetUniformLocation(program, "uBursts")` |
+| `uClockArea` | vec4 | `clockArea` as centre and radii: `((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` |
+| `uClockHands` | vec3 | hour, minute and second hand in turns (0–1, clockwise from 12) |
+
 ```kotlin
 val screenAspect = surfaceWidth.toFloat() / surfaceHeight
 val imageAspect = imageWidth.toFloat() / imageHeight
@@ -435,6 +468,9 @@ Port `lib/interact.ts` (no web dependencies, tested in `tests/interact.test.ts`)
 - **Fireworks:** down → `startCharge`, move → `moveCharge`, up → `releaseCharge`. Every frame set `uBursts[4]` with
   `glUniform4fv`: `(x, y, age, size)`. `uFireworks = fireworksNow(config, localTime)`.
 - **Clock:** `uClockHands = clockHands(localTime)`, every frame. A wallpaper with only a clock can draw once a second.
+  Use the phone's local time, and read the time zone again when it changes (`ACTION_TIMEZONE_CHANGED`).
+- **Every frame**, call `update(dt, now)` once, also when nothing is touched: it freezes the frost over again and
+  ages the fireworks. When the pack changes, start with a new `TouchEffects`, so no wiped patch carries over.
 
 ## 8. Performance and battery
 
@@ -477,6 +513,18 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
       whole car with soft blurred bands, and so does a 21:9 phone.
 - [ ] Smooth at 30 fps on the budget phone, and no rendering while the wallpaper is hidden.
 
+Winter pack (compare with `reference/frames/winter-*`):
+
+- [ ] `winter-window`: frost on the glass, not on the frame, the lantern or the pine branch. No snow inside the room.
+- [ ] `winter-santa`: no Santa at rest. He looks out at the right of the chimney at one full tilt, not the other.
+- [ ] `winter-couple`, `winter-skyline`: fireworks go off by themselves, behind the couple, the mountains and the towers.
+- [ ] `winter-clocktower`: the hands match the phone's clock and stay on the face at full tilt. Set the phone to
+      23:59: fireworks start at 00:00 and stop at 00:05.
+- [ ] Touch: a finger wipes the frost exactly where it is, also while tilted, and it's back after about 9 s. A tap
+      sets off a firework right there, holding 1.5 s a much bigger one.
+- [ ] A page swipe or a long press on the launcher leaves no spark hanging in the sky (`ACTION_CANCEL`).
+- [ ] The other packs look the same as before (their new keys are all off).
+
 ## 10. Not done yet (web side)
 
 - **Reference frames for every screen shape:** `npm run android:export` writes the web preview's
@@ -489,7 +537,7 @@ On at least three phones (a budget one, a flagship, and a 20:9 or taller one):
 ## 11. Content sync and app updates (website API)
 
 New wallpapers and new APKs reach installed apps through three public endpoints on the website. No
-key or login: **the app needs only the website's `https://` address** (ask the web side for it).
+key or login: **the app needs only the website's address**, `https://auradepth.me`.
 Don't put Supabase or ImageKit keys in the APK; the database refuses the public key anyway.
 
 | Endpoint | For |
