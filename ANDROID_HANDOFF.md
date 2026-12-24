@@ -83,6 +83,7 @@ The live website's database already has these configs and every `bg.webp` (uploa
 | `public/packs/<id>/loop.mp4` | Optional video loop (only where `index.json` has `"loop": true`): the same picture with things moving, played in place of the image (see **Video loop** in section 4) |
 | `public/packs/index.json` | List of packs: `id`, `title`, `width`, `height`, and `bg: true` / `loop: true` when the pack has `bg.webp` / `loop.mp4` |
 | `lib/motion.ts` | Reference for the motion port (section 5) |
+| `lib/interact.ts` | Port to Kotlin: wiping frost, tap fireworks, clock hands, the midnight show (section 7) |
 | `lib/crop.ts` | Reference for the framing maths (section 6) |
 | `components/DepthViewer.tsx` | Reference for how the web sets uniforms and textures |
 
@@ -418,7 +419,7 @@ Port `lib/interact.ts` (no web dependencies, tested in `tests/interact.test.ts`)
   `traffic`, `glass`, `wind`, `petals`, `snow`, `fireworks` or `clock` is above 0 (or wiped frost or a touch's firework is still changing), or while `autoSway` is on (it never stops moving). `light`, `flare`,
   `sheen` and `dof` don't animate. Otherwise, stop
   drawing once `|target − offset|` is below ~0.0005 and redraw when the sensor moves it again.
-- **Uniform count:** the shader has about 45 uniforms (~58 floats) and 4 textures (ES 2.0 guarantees 8). Every current phone allows far
+- **Uniform count:** the shader has about 55 uniforms (~90 floats) and 5 textures (ES 2.0 guarantees 8). Every current phone allows far
   more, but a GPU at the bare ES 2.0 minimum (16 vec4s) could fail to link it: check the link log.
 - **Video loops** cost more battery than any shader effect (a hardware video decoder runs the whole
   time): see **Video loop** in section 4.
