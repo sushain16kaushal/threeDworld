@@ -167,7 +167,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 |
 | Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 |
 | Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · fireworks 0.7 |
-| Winter Santa | none | fog 0.2 · stars 1 · flicker 0.5 · snow 0.9 |
+| Winter Santa | none | fog 0.2 · flicker 0.5 · snow 0.9 |
 | Winter Skyline | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.7 · snow 0.6 · fireworks 1 |
 | Winter Window | sheen 0.3 · light 0.6 | fog 0.2 · flicker 0.8 · snow 0.9 · frost 1 |
 
@@ -501,7 +501,7 @@ Their settings are in the tables of section 2. Areas: `winter-window` frostArea 
 
 - **`winter-santa`: don't run `npm run bg -- --force` on it.** Its `bg.webp` is made by hand: Santa hides behind the
   chimney in it (source: `images/layers/winter-santa-bg.png`) and shows only when you tilt. autoSway is off so he isn't
-  given away, and `light` and `sheen` are off because they would shade him like the chimney's edge.
+  given away. `light`, `sheen` and `stars` are off: they would shade him like the chimney's edge (`stars` only in apps with the shader from before 24 December 2026).
 - **`winter-skyline`:** its depth map was made with `npm run depth -- --only winter-skyline --far-lift 0.08`. Without the
   lift the towers are as far as the sky, and fireworks show in front of them.
 
