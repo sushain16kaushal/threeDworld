@@ -46,7 +46,10 @@ const FRAMES = {
 const FRAME_W = 1080;
 const FRAME_H = 2400;
 const PORT = 3199;
-const CHROME_TIMEOUT_MS = 45_000;
+const TABS = 3;
+const FRAME_TIMEOUT_MS = 30_000;
+/** After the wallpaper has loaded: its config arrives and the 0.9 s unlock zoom settles. */
+const SETTLE_MS = 1500;
 
 const copy = async (from, to) => {
   await mkdir(path.dirname(path.join(OUT, to)), { recursive: true });
@@ -94,6 +97,7 @@ const framesNote = withFrames
   - These three have the animated effects off (every effect the handoff marks as animating
     all the time is 0; \`uSheen\`, \`uLight\`, \`uFlare\` and \`uDof\` stay on), so they don't depend on time. Render the same on Android and they should
     match closely: same crop, orientation, colours, and the same near/far shift at the edges.
+    Frost stays on (nothing wiped), and the clock shows 10:10:00: set the same time to compare.
   - \`effects.webp\`: no tilt, effects on, to show the intended look. These animate, so compare
     the look, not the pixels.`
   : `- Reference frames weren't included in this export: ask for a package with frames
@@ -152,75 +156,114 @@ async function renderFrames() {
     env: { ...process.env, PREVIEW_PUBLIC: "1" }, // /preview is admin-only otherwise (proxy.ts)
   });
   const tmp = await mkdtemp(path.join(os.tmpdir(), "android-frames-"));
+  let browser;
   try {
     await waitForServer(`http://localhost:${PORT}/preview`);
+    browser = await startChrome(chrome, tmp);
     const jobs = packs.flatMap(({ id }) => Object.entries(FRAMES).map(([name, query]) => ({ id, name, query })));
     let next = 0;
-    const worker = async (n) => {
+    const worker = async () => {
       while (next < jobs.length) {
         const job = jobs[next++];
-        await renderFrame(chrome, path.join(tmp, `profile-${n}`), job);
+        await renderFrame(browser.port, job);
         console.log(`  frame ${job.id}/${job.name}`);
       }
     };
-    await Promise.all([0, 1, 2, 3].map(worker));
+    await Promise.all(Array.from({ length: TABS }, worker));
   } finally {
+    if (browser) await browser.stop();
     stopServer(server);
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
   }
 }
 
-async function renderFrame(chrome, profile, { id, name, query }) {
-  const png = path.join(profile, `${id}-${name}.png`);
-  await mkdir(profile, { recursive: true });
-  const url = `http://localhost:${PORT}/preview?pack=${id}&clean=1&${query}`;
-  const args = [
-    "--headless=new",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--hide-scrollbars",
-    `--user-data-dir=${profile}`,
-    `--window-size=${FRAME_W / 2},${FRAME_H / 2}`,
-    "--force-device-scale-factor=2",
-    "--virtual-time-budget=4000", // textures load + the 0.9 s unlock zoom settles
-    `--screenshot=${png}`,
-    url,
-  ];
-  // Headless Chrome sometimes writes the screenshot and then never exits, or hangs before it:
-  // give each run a time limit, kill the whole process tree, and retry if no screenshot came out.
-  for (let attempt = 1; ; attempt++) {
-    await rm(png, { force: true });
-    await runWithTimeout(chrome, args, CHROME_TIMEOUT_MS);
-    if (existsSync(png)) break;
-    if (attempt === 3) throw new Error(`${id}/${name}: Chrome produced no screenshot after 3 tries`);
-    console.log(`  retry ${id}/${name}`);
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** One headless Chrome for all frames, driven over its DevTools port. Uses the GPU: the CPU takes most of a minute per frame. */
+async function startChrome(chrome, profile) {
+  const child = spawn(
+    chrome,
+    ["--headless=new", "--remote-debugging-port=0", "--enable-unsafe-swiftshader", "--hide-scrollbars", `--user-data-dir=${profile}`, "about:blank"],
+    { stdio: "ignore" },
+  );
+  const exited = new Promise((resolve) => child.on("exit", resolve));
+  const stop = async () => {
+    child.kill();
+    await Promise.race([exited, sleep(5000)]);
+  };
+  // Chrome writes the port it picked here.
+  for (let i = 0; i < 60; i++) {
+    const text = await readFile(path.join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
+    if (text.includes("\n")) return { port: Number(text.split("\n")[0]), stop };
+    await sleep(250);
   }
-  const { width, height } = await sharp(await readFile(png)).metadata();
+  await stop();
+  throw new Error("Chrome didn't start.");
+}
+
+async function renderFrame(port, { id, name, query }) {
+  let png;
+  for (let attempt = 1; !png; attempt++) {
+    try {
+      png = await screenshot(port, `http://localhost:${PORT}/preview?pack=${id}&clean=1&${query}`);
+    } catch (e) {
+      if (attempt === 3) throw new Error(`${id}/${name}: ${e.message}`);
+      console.log(`  retry ${id}/${name} (${e.message})`);
+    }
+  }
+  const { width, height } = await sharp(png).metadata();
   if (width !== FRAME_W || height !== FRAME_H) throw new Error(`${id}/${name}: frame is ${width}×${height}, not ${FRAME_W}×${FRAME_H}`);
   const out = path.join(OUT, "reference", "frames", id, `${name}.webp`);
   await mkdir(path.dirname(out), { recursive: true });
-  await sharp(await readFile(png)).webp({ quality: 88 }).toFile(out);
+  await sharp(png).webp({ quality: 88 }).toFile(out);
 }
 
-/** Runs a program and resolves when it exits or, after timeoutMs, once its whole process tree is killed. */
-function runWithTimeout(cmd, args, timeoutMs) {
-  return new Promise((resolve) => {
-    const child = spawn(cmd, args, { stdio: "ignore", detached: process.platform !== "win32" });
-    const timer = setTimeout(() => {
-      try {
-        if (process.platform === "win32") execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: "ignore" });
-        else process.kill(-child.pid, "SIGKILL");
-      } catch {
-        // already gone
-      }
-    }, timeoutMs);
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    child.on("exit", done);
-    child.on("error", done);
+/** Opens the page in a new tab, waits until the wallpaper shows, and returns a PNG of it. */
+async function screenshot(port, url) {
+  const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  const pending = new Map();
+  let lastId = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    pending.get(m.id)?.(m);
+    pending.delete(m.id);
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++lastId;
+      pending.set(id, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result)));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const shoot = async () => {
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = () => reject(new Error("no connection to Chrome"));
+    });
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // background tabs keep drawing
+    await send("Emulation.setDeviceMetricsOverride", { width: FRAME_W / 2, height: FRAME_H / 2, deviceScaleFactor: 2, mobile: false });
+    await send("Page.navigate", { url });
+    // Clean view is on (no Controls button) and the wallpaper has loaded.
+    const ready = `!!document.querySelector("canvas") && !/Loading|Controls|Could not/.test(document.body.innerText)`;
+    while (!(await send("Runtime.evaluate", { expression: ready })).result.value) await sleep(150);
+    await sleep(SETTLE_MS);
+    return Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64");
+  };
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), FRAME_TIMEOUT_MS);
   });
+  const shot = shoot();
+  shot.catch(() => {}); // after a timeout, its own failure doesn't matter
+  try {
+    return await Promise.race([shot, timeout]);
+  } finally {
+    clearTimeout(timer);
+    ws.close();
+    await fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`).catch(() => {});
+  }
 }
 
 function findChrome() {

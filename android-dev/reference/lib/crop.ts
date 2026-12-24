@@ -4,6 +4,8 @@
  * so focusX / focusY from config.json go in as-is. (The shader works bottom-up and gets
  * 1 - focusY; the window is symmetric, so the result is the same.)
  */
+// Types only: the Node scripts (check:safe, depth) load this file directly, and Node can't
+// resolve a value import from "./motion" without its extension.
 import type { WallpaperConfig } from "./motion";
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -29,6 +31,9 @@ export function cover(screenAspect: number, imageAspect: number) {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Largest parallax shift at full tilt, in UV. Same as maxShift() in lib/motion.ts and the shader. */
+const parallaxShift = (c: WallpaperConfig) => c.movement * Math.max(clamp(c.focusDepth, 0, 1), 1 - clamp(c.focusDepth, 0, 1));
+
 /**
  * The visible part of the image at rest (`view`), and every part that can come into view at
  * full tilt (`reach`), for a screen and image aspect (width / height). Same maths as the shader.
@@ -39,7 +44,7 @@ export function cropWindow(screenAspect: number, imageAspect: number, config: Wa
   const c = cover(screenAspect, imageAspect);
   const smart = config.fit === "smart";
   const [sx0, sy0, sx1, sy1] = config.subject;
-  const shift = 0.5 * config.movement; // largest parallax shift, either direction
+  const shift = parallaxShift(config); // largest parallax shift, either direction
 
   let win = { x: c.x / config.zoom, y: c.y / config.zoom };
   // Smart fit: the subject plus the shift on each side, but no further than the image edges.
@@ -92,7 +97,7 @@ export const PHONES = DEVICES.filter((d) => d.phone);
  * (The 0.9 s unlock zoom briefly shows a little less; that is not counted.)
  */
 export function safeZone(imageAspect: number, config: WallpaperConfig): Rect {
-  const sx = 0.5 * config.movement;
+  const sx = parallaxShift(config);
   const sy = sx * clamp(config.vertical, 0, 1);
   let x0 = 0, y0 = 0, x1 = 1, y1 = 1;
   for (const d of PHONES) {
