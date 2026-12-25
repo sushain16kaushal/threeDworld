@@ -1,4 +1,4 @@
-import { BUDGETS, OCCASIONS, STYLES, normalizePhone } from "@/lib/engagement";
+import { BUDGETS, OCCASIONS, OFFER, STYLES, normalizePhone } from "@/lib/engagement";
 import { insertRequest, ipHash, overLimit, tooMany } from "@/lib/server/engagement";
 import { badRequest, str } from "@/lib/server/validate";
 
@@ -16,7 +16,9 @@ export async function POST(request: Request) {
   if (!phoneModel) return badRequest("Enter your phone model.");
   const idea = str(b.idea, 1000);
   if (idea.length < 10) return badRequest("Tell us a little more about your idea.");
-  if (!OCCASIONS.includes(b.occasion) || !STYLES.includes(b.style) || !BUDGETS.includes(b.budget)) {
+  // Both price lists: the offer may start or end while the form is open.
+  const budgets = [...BUDGETS, ...OFFER.budgets];
+  if (!OCCASIONS.includes(b.occasion) || !STYLES.includes(b.style) || !budgets.includes(b.budget)) {
     return badRequest("Choose the occasion, style and budget.");
   }
 

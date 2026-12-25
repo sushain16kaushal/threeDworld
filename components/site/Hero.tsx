@@ -3,6 +3,9 @@ import PhoneFrame from "@/components/site/PhoneFrame";
 import PhoneViewer from "@/components/site/PhoneViewer";
 import { previewImageUrl, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 
+/** On phones both buttons share one row, down to 320px wide. */
+const inRow = "max-sm:flex-auto max-sm:px-2 max-sm:text-[clamp(0.8rem,4.1vw,1.1rem)]";
+
 /**
  * Headline and calls to action on the left; on the right the hero wallpaper, live, in a phone
  * standing on a soft blurred copy of itself.
@@ -19,11 +22,11 @@ export default function Hero({ featured, settings }: { featured: SiteWallpaper |
             Auradepth brings 3D depth live wallpapers to your Android phone. Rich, layered scenes that move with a
             natural parallax when you tilt your device.
           </p>
-          <div className="mt-[clamp(1.5rem,3vw,2.5rem)] flex flex-wrap gap-3">
-            <ApkButton settings={settings} label="Download for Android" size="lg" />
+          <div className="mt-[clamp(1.5rem,3vw,2.5rem)] flex gap-2 sm:flex-wrap sm:gap-3">
+            <ApkButton settings={settings} label="Download for Android" size="lg" className={inRow} />
             <a
               href="#wallpapers"
-              className="inline-flex min-h-13 items-center justify-center rounded-[3px] border-[1.5px] border-ink px-[1.6em] text-fluid-lg font-semibold text-ink transition hover:bg-ink hover:text-cream"
+              className={`inline-flex min-h-13 items-center justify-center rounded-[3px] border-[1.5px] border-ink px-[1.6em] text-fluid-lg font-semibold whitespace-nowrap text-ink transition hover:bg-ink hover:text-cream ${inRow}`}
             >
               See wallpapers
             </a>

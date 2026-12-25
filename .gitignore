@@ -49,3 +49,6 @@ next-env.d.ts
 
 # customers' wallpapers and photos (npm run depth -- --private): never commit
 /private/
+
+# finished marketing videos (large files, posted by hand)
+/marketing/

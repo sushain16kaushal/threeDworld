@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUDGETS, OCCASIONS, STYLES, normalizePhone } from "@/lib/engagement";
+import { BUDGETS, OCCASIONS, OFFER, STYLES, normalizePhone, offerOn, requestMessage } from "@/lib/engagement";
 
 const store = vi.hoisted(() => ({ requests: [] as unknown[], feedback: [] as unknown[], over: false }));
 vi.mock("@/lib/server/engagement", () => ({
@@ -49,6 +49,22 @@ describe("custom request", () => {
     store.over = true;
     expect((await postRequest(post(valid))).status).toBe(429);
     expect(store.requests).toEqual([]);
+  });
+});
+
+describe("New Year offer", () => {
+  it.each([
+    ["2026-12-24T23:59:59+05:30", false],
+    ["2026-12-25T00:00:00+05:30", true],
+    ["2027-01-01T23:59:59+05:30", true],
+    ["2027-01-02T00:00:00+05:30", false],
+  ])("%s: %s", (at, on) => expect(offerOn(Date.parse(at))).toBe(on));
+  it("is in the WhatsApp message only while it runs", () => {
+    expect(requestMessage("id-1", valid, true)).toContain(OFFER.title);
+    expect(requestMessage("id-1", valid, false)).not.toMatch(/offer|off/i);
+  });
+  it("lets its budgets through", async () => {
+    expect((await postRequest(post({ ...valid, budget: OFFER.budgets[0] }))).status).toBe(200);
   });
 });
 

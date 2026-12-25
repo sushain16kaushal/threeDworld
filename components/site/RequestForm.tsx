@@ -3,14 +3,17 @@
 import { useState } from "react";
 import { ctaClass } from "@/components/site/Heading";
 import { Field, FormError, Honeypot } from "@/components/site/fields";
+import { useOffer } from "@/components/site/WhileOffer";
 import {
   BUDGETS,
   FAST_DELIVERY,
   OCCASIONS,
+  OFFER,
   PHOTO_TIP,
   STYLES,
   WHATSAPP_NUMBER,
   normalizePhone,
+  offerOn,
   requestMessage,
   requestRef,
   whatsappUrl,
@@ -19,12 +22,13 @@ import {
 import { postJson } from "@/lib/postJson";
 
 /**
- * Custom wallpaper request. It is saved first; WhatsApp is then a link the visitor taps, since
- * browsers block a window opened after a network request.
+ * Custom wallpaper request. It is saved first, then WhatsApp opens in this tab (browsers block a
+ * new window after a network request). The link stays for when it didn't open.
  */
-export default function RequestForm() {
+export default function RequestForm({ offer: rendered }: { offer: boolean }) {
+  const offer = useOffer(rendered);
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
-  const [sent, setSent] = useState<{ id: string; input: RequestInput } | null>(null);
+  const [sent, setSent] = useState<{ id: string; url: string } | null>(null);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -35,7 +39,9 @@ export default function RequestForm() {
     setState({ busy: true });
     try {
       const { id } = await postJson<{ id: string }>("/api/custom-request", input);
-      setSent({ id, input });
+      const url = whatsappUrl(WHATSAPP_NUMBER, requestMessage(id, input, offerOn()));
+      setSent({ id, url });
+      window.location.assign(url);
     } catch (err) {
       setState({ error: err instanceof Error ? err.message : "Something went wrong." });
     }
@@ -48,16 +54,16 @@ export default function RequestForm() {
           Your idea is with us.
         </p>
         <p className="mt-2 max-w-[52ch] text-fluid-base leading-relaxed text-body">
-          Your reference is <strong className="text-ink">{requestRef(sent.id)}</strong>. Now send it to us on WhatsApp, so
-          we can reply with your price. You can add your photos in the same chat. {PHOTO_TIP}
+          Your reference is <strong className="text-ink">{requestRef(sent.id)}</strong>. Send us the
+          message on WhatsApp, so we can reply with your price. You can add your photos in the same chat. {PHOTO_TIP}
         </p>
         <a
-          href={whatsappUrl(WHATSAPP_NUMBER, requestMessage(sent.id, sent.input))}
+          href={sent.url}
           target="_blank"
           rel="noopener"
           className={`${ctaClass} mt-5`}
         >
-          Continue on WhatsApp
+          Open WhatsApp again
         </a>
       </div>
     );
@@ -77,7 +83,7 @@ export default function RequestForm() {
         </Field>
         <SelectField label="Occasion" name="occasion" options={OCCASIONS} />
         <SelectField label="Style" name="style" options={STYLES} />
-        <SelectField label="Budget" name="budget" options={BUDGETS} />
+        <SelectField label="Budget" name="budget" options={offer ? OFFER.budgets : BUDGETS} />
       </div>
       <Field
         label="Your idea"
@@ -96,10 +102,10 @@ export default function RequestForm() {
       {state.error && <FormError>{state.error}</FormError>}
       <div>
         <button disabled={state.busy} className={ctaClass}>
-          {state.busy ? "Saving..." : "Get a free quote"}
+          {state.busy ? "Saving..." : "Continue on WhatsApp"}
         </button>
         <p className="mt-3 max-w-[60ch] text-fluid-sm text-soft">
-          The quote is free. {!FAST_DELIVERY && "We'll confirm the delivery date with it. "}We use your number only to talk about this request.
+          You&apos;ll know the exact price {!FAST_DELIVERY && "and the delivery date "}before you pay. We use your number only to talk about this request.
         </p>
       </div>
     </form>

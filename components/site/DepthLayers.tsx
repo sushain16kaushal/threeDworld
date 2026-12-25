@@ -370,14 +370,14 @@ export default function DepthLayers({ wallpaper }: { wallpaper: SiteWallpaper })
           A single image is split into layers using its depth map. As you tilt your phone, each layer moves at a
           different speed, so near things shift more than far ones and the scene feels deep.
         </p>
-        <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Layers">
+        <div className="mt-6 flex gap-1 sm:flex-wrap sm:gap-2" role="group" aria-label="Layers">
           {LAYERS.map((l, i) => (
             <button
               key={l.name}
               type="button"
               disabled={isLive}
               {...focusProps(i)}
-              className="flex min-h-11 items-center gap-2 rounded-[3px] border px-4 text-fluid-sm font-semibold text-ink transition disabled:opacity-40"
+              className="flex min-h-11 items-center gap-2 rounded-[3px] border px-4 text-fluid-sm font-semibold text-ink transition disabled:opacity-40 max-sm:flex-auto max-sm:justify-center max-sm:gap-1.5 max-sm:px-1.5 max-sm:text-[clamp(0.8rem,3.8vw,1rem)]"
               style={{
                 borderColor: focus === i ? l.color : "rgb(22 20 18 / 0.25)",
                 background: focus === i ? `color-mix(in srgb, ${l.color} 14%, transparent)` : "transparent",

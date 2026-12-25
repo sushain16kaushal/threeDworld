@@ -62,7 +62,10 @@ the dashboard shows those too, read-only.
 - **Custom requests** (`/custom`): saved first, then the visitor continues on WhatsApp. The WhatsApp
   number, the starting price and the choices are in `lib/engagement.ts`. **`FAST_DELIVERY`
   (`true`) promises delivery within 24 hours of payment**, which needs a released app that can receive
-  a private wallpaper. `false` takes the promise off: the delivery date is then agreed with each quote.
+  a private wallpaper. `false` takes the promise off: the delivery date is then agreed with each price.
+- **Offer**: `OFFER` in `lib/engagement.ts` (New Year: 50% off, 25 December 2026 to 1 January 2027, Indian time).
+  It shows on `/custom`, in the home page's custom banner, the form's budgets and the WhatsApp message, and
+  goes away by itself after the last day. Requests sent during it are marked in the dashboard.
 - **Feedback**: one becomes a review on the landing page only if its sender allowed it and an admin
   ticks **On website** (the newest 6 show).
 - **Poll**: one runs at a time, started in the dashboard. One vote per browser (a cookie), so it is a

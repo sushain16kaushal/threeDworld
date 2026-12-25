@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import PhoneFrame from "@/components/site/PhoneFrame";
 import PhoneViewer from "@/components/site/PhoneViewer";
 import { categoryLabel, previewImageUrl, type SiteWallpaper } from "@/lib/site";
@@ -44,6 +44,16 @@ export default function Collection({ wallpapers }: { wallpapers: SiteWallpaper[]
   const open = wallpapers.find((w) => w.id === openId) ?? null;
   const close = useCallback(() => setOpenId(null), []);
 
+  // On phones the tabs are one row that scrolls sideways: keep the chosen one in view.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = tabsRef.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!row || !tab) return;
+    const shift = tab.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    row.scrollLeft += shift - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [category]);
+
   useEffect(() => {
     const onPreview = (e: Event) => setOpenId((e as CustomEvent<string>).detail);
     const onCategory = (e: Event) => {
@@ -69,7 +79,7 @@ export default function Collection({ wallpapers }: { wallpapers: SiteWallpaper[]
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <h2 className="font-serif text-fluid-h2 leading-tight font-bold tracking-[-0.015em] text-ink">3D Wallpaper Collection</h2>
-        <div className="flex flex-wrap border border-ink/25" role="tablist" aria-label="Collections">
+        <div ref={tabsRef} className="flex max-w-full border border-ink/25 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:*:shrink-0 sm:flex-wrap" role="tablist" aria-label="Collections">
           <Tab active={category === null} onClick={() => setCategory(null)}>
             All
           </Tab>

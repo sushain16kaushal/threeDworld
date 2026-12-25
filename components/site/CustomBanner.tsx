@@ -1,20 +1,34 @@
 import { Accent, ctaClass } from "@/components/site/Heading";
-import { FAST_DELIVERY, STARTING_PRICE } from "@/lib/engagement";
+import WhileOffer from "@/components/site/WhileOffer";
+import { FAST_DELIVERY, OFFER, STARTING_PRICE } from "@/lib/engagement";
+import { isOfferOn } from "@/lib/server/offer";
 
 /**
  * "Your idea. Your wallpaper. In 3D." The band has the picture's own background color, so the
  * picture runs into it. From lg the text sits on the picture's empty left side; below that it is
  * above a taller version. On /custom it is the page's hero (page).
  */
-export default function CustomBanner({ page = false }: { page?: boolean }) {
+export default async function CustomBanner({ page = false }: { page?: boolean }) {
   const Title = page ? "h1" : "h2";
+  const offer = await isOfferOn();
+  const label = (
+    <p className="text-fluid-base font-semibold text-rust">
+      {FAST_DELIVERY ? "Custom wallpapers in 24 hours" : "Custom wallpapers"}
+    </p>
+  );
   return (
     <section className="w-full bg-[#f9ebde]">
       <div className="container-main relative">
         <div className="pt-[clamp(2rem,4vw,4rem)] lg:absolute lg:z-10 lg:inset-y-0 lg:left-0 lg:flex lg:w-[43%] lg:flex-col lg:justify-center lg:px-[clamp(0rem,1.5vw,1.5rem)] lg:pb-[8%]">
-          <p className="text-fluid-base font-semibold text-rust">
-            {FAST_DELIVERY ? "Custom wallpapers in 24 hours" : "Custom wallpapers"}
-          </p>
+          {offer ? (
+            <WhileOffer after={label}>
+              <p className="mb-3 w-fit rounded-[3px] bg-rust px-3 py-1.5 text-fluid-base leading-snug font-semibold text-white">
+                {OFFER.title} till {OFFER.lastDay}
+              </p>
+            </WhileOffer>
+          ) : (
+            label
+          )}
           <Title className="mt-2 max-w-[14ch] font-serif text-fluid-h2 leading-[1.08] font-bold tracking-[-0.02em] text-ink xl:text-[clamp(2.75rem,3.6vw,4.5rem)]">
             <span className="block">Your idea. </span>
             <span className="block">Your wallpaper. </span>
@@ -25,12 +39,20 @@ export default function CustomBanner({ page = false }: { page?: boolean }) {
             wallpaper made only for you.
           </p>
           <p className="mt-4 max-w-[42ch] text-fluid-base font-semibold text-ink">
-            Starting at {STARTING_PRICE}.{" "}
+            Starting at{" "}
+            {offer ? (
+              <WhileOffer after={STARTING_PRICE}>
+                <s className="font-normal text-soft">{STARTING_PRICE}</s> {OFFER.price}
+              </WhileOffer>
+            ) : (
+              STARTING_PRICE
+            )}
+            .{" "}
             {FAST_DELIVERY ? "On your phone within 24 hours of payment." : "Share your idea and get a price on WhatsApp."}
           </p>
           <div className="mt-6">
             <a href={page ? "#request" : "/custom"} className={ctaClass}>
-              Get a free quote
+              Continue on WhatsApp
             </a>
           </div>
         </div>

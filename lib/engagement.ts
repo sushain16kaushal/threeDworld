@@ -5,13 +5,24 @@ export const WHATSAPP_NUMBER = "919953162805";
 export const STARTING_PRICE = "₹199";
 /**
  * true = the site promises delivery within 24 hours of payment. That needs a released app that can
- * receive a private wallpaper (unlock code). false = the delivery date is agreed with each quote.
+ * receive a private wallpaper (unlock code). false = the delivery date is agreed with each price.
  */
 export const FAST_DELIVERY: boolean = true;
 
 export const OCCASIONS = ["Just for me", "Couple", "Birthday", "Anniversary", "Family", "Pet", "Festival", "Other"];
 export const STYLES = ["Not sure, suggest one", "Realistic", "Anime style", "Fantasy", "Cyberpunk", "Devotional", "Minimal"];
 export const BUDGETS = ["₹199 to ₹399", "₹400 to ₹699", "₹700 or more", "Not sure yet"];
+
+/** Half price on every custom wallpaper. It ends by itself after its last day, in Indian time. */
+export const OFFER = {
+  title: "New Year offer: 50% off",
+  start: Date.parse("2026-12-25T00:00:00+05:30"),
+  lastDay: "1 January",
+  end: Date.parse("2027-01-02T00:00:00+05:30"),
+  price: "₹99",
+  budgets: ["₹99 to ₹199", "₹200 to ₹349", "₹350 or more", "Not sure yet"],
+};
+export const offerOn = (at = Date.now()) => at >= OFFER.start && at < OFFER.end;
 
 export type RequestInput = {
   name: string;
@@ -77,7 +88,8 @@ export const whatsappUrl = (number: string, text: string) => `https://wa.me/${nu
 /** Short reference both sides can quote in the chat. */
 export const requestRef = (id: string) => id.slice(0, 8).toUpperCase();
 
-export function requestMessage(id: string, r: RequestInput) {
+/** `offer`: the request was sent while the offer was on. */
+export function requestMessage(id: string, r: RequestInput, offer: boolean) {
   return [
     "Hi Auradepth, I'd like a custom 3D wallpaper.",
     `Request: ${requestRef(id)}`,
@@ -86,6 +98,7 @@ export function requestMessage(id: string, r: RequestInput) {
     `Occasion: ${r.occasion}`,
     `Style: ${r.style}`,
     `Budget: ${r.budget}`,
+    ...(offer ? [OFFER.title] : []),
     `Idea: ${r.idea}`,
   ].join("\n");
 }

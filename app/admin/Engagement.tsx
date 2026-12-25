@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { SmallButton } from "./AdminDashboard";
 import { api } from "@/lib/admin";
 import {
+  OFFER,
   PHOTO_TIP,
   STATUSES,
+  offerOn,
   requestRef,
   whatsappUrl,
   type AdminPoll,
@@ -195,6 +197,7 @@ export function Requests() {
             </div>
             <p className="mt-3 max-w-[65ch] break-words whitespace-pre-wrap text-copy">{r.idea}</p>
             <p className="mt-2 text-sm text-copy-muted">{[r.phoneModel, r.occasion, r.style, r.budget].join(" · ")}</p>
+            {offerOn(Date.parse(r.createdAt)) && <p className="mt-2 text-sm font-semibold text-white">{OFFER.title}</p>}
             <NoteField key={r.note} value={r.note} onSave={(note) => run("PATCH", r.id, { note })} />
           </li>
         ))}
