@@ -18,6 +18,7 @@
  *
  * Usage:
  *   npm run bg                      every pack without an up-to-date bg.webp
+ *   npm run bg -- --private         customers' wallpapers, in /private/packs
  *   npm run bg -- --only street     only packs whose id contains "street"
  *   npm run bg -- --force           remake bg.webp even if it's newer than image + depth
  *   npm run bg -- --debug <dir>     also write <id>-mask.png (the painted area) to <dir>
@@ -35,7 +36,8 @@ import sharp from "sharp";
 import ort from "onnxruntime-node";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PACKS_DIR = path.join(ROOT, "public", "packs");
+/** --private: customers' wallpapers, see generate.mjs. */
+const PACKS_DIR = process.argv.includes("--private") ? path.join(ROOT, "private", "packs") : path.join(ROOT, "public", "packs");
 const MODEL_DIR = path.join(ROOT, ".cache", "models", "lama");
 const MODEL_PATH = path.join(MODEL_DIR, "lama_fp32.onnx");
 const MODEL_URL = "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx";

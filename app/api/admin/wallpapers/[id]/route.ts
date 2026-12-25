@@ -22,6 +22,9 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/wall
   if (!existing) return Response.json({ error: "Not found." }, { status: 404 });
 
   const b = await request.json().catch(() => ({}));
+  if (existing.isPrivate && (b.published === true || b.featured === true)) {
+    return badRequest("This wallpaper is private: it can't be shown on the website.");
+  }
   const patch: WallpaperPatch = {};
   if ("title" in b) {
     patch.title = str(b.title, 80);

@@ -27,6 +27,7 @@
  *   npm run depth -- --blur 2         depth smoothing after that (Gaussian sigma in px, default 1, 0 = off)
  *   npm run depth -- --far-lift 0.08  push a far skyline this much nearer than the sky, when the model
  *                                     sees both as equally far (fireworks and snow then go behind it)
+ *   npm run depth -- --private        customers' wallpapers: /private/images to /private/packs (never public)
  *   npm run depth -- --reset-config   also overwrite existing config.json with the defaults
  */
 
@@ -38,8 +39,10 @@ import { pipeline, env, RawImage } from "@huggingface/transformers";
 import { NO_SUBJECT_AREA, detectSubject } from "../../lib/crop.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const IMAGES_DIR = path.join(ROOT, "images");
-const PACKS_DIR = path.join(ROOT, "public", "packs");
+/** --private: customers' wallpapers stay in /private (not in git, not served, not exported to Android). */
+const PRIVATE = process.argv.includes("--private");
+const IMAGES_DIR = PRIVATE ? path.join(ROOT, "private", "images") : path.join(ROOT, "images");
+const PACKS_DIR = PRIVATE ? path.join(ROOT, "private", "packs") : path.join(ROOT, "public", "packs");
 const MODEL_ID = "onnx-community/depth-anything-v2-small";
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 

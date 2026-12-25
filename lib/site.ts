@@ -17,6 +17,8 @@ export type SiteWallpaper = {
   config: WallpaperConfig;
   published: boolean;
   featured: boolean;
+  /** Made for one customer: only an unlock code opens it (lib/unlock.ts). Never published. */
+  isPrivate: boolean;
   sortOrder: number;
   /** Last change (ISO time). The Android app re-downloads a pack when this changes. */
   updatedAt: string;

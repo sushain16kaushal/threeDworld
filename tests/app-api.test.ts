@@ -50,6 +50,7 @@ const wallpaper = (id: string): SiteWallpaper => ({
   config: withDefaults({}),
   published: true,
   featured: false,
+  isPrivate: false,
   sortOrder: 0,
   updatedAt: "2026-12-23T10:30:00.000Z",
 });

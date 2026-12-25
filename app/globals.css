@@ -200,3 +200,22 @@ html {
     outline: 2px solid var(--color-aura-cyan);
   }
 }
+
+/* Form fields on the light public pages */
+@utility paper-input {
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 3px;
+  border: 1px solid rgb(22 20 18 / 0.5);
+  background: rgb(255 255 255 / 0.65);
+  padding: 0.6rem 0.85rem;
+  font-size: var(--text-fluid-base);
+  color: var(--color-ink);
+  &::placeholder {
+    color: var(--color-soft);
+  }
+  &:focus {
+    outline: 2px solid var(--color-rust);
+    outline-offset: 1px;
+  }
+}

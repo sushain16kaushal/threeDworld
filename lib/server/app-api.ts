@@ -1,35 +1,36 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { originalUrl, type PublicSiteData, type SiteSettings } from "@/lib/site";
+import { originalUrl, type PublicSiteData, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 
-/** What the public endpoints of the Android app share: /api/sync-state, /api/packs, /api/app-update. */
+/** What the public endpoints of the Android app share: /api/sync-state, /api/packs, /api/app-update, /api/unlock. */
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+
+/** A wallpaper as the app gets it. Files are the exact uploads (originalUrl): a re-encoded depth map breaks the parallax. */
+export const toPack = (w: SiteWallpaper) => ({
+  id: w.id,
+  title: w.title,
+  category: w.category,
+  width: w.width,
+  height: w.height,
+  updatedAt: w.updatedAt,
+  files: {
+    image: originalUrl(w.imageUrl),
+    depth: originalUrl(w.depthUrl),
+    thumb: originalUrl(w.thumbUrl),
+    bg: w.bgUrl ? originalUrl(w.bgUrl) : null,
+    loop: w.loopUrl ? originalUrl(w.loopUrl) : null,
+  },
+  config: w.config,
+});
 
 /**
  * The published wallpapers as packs, in display order, and their version: a hash of the whole
  * list, so any publish, edit, reorder, hide or delete changes it (the newest updatedAt alone
  * would miss a delete or a reorder).
- *
- * Files are the exact uploads (originalUrl): a re-encoded depth map breaks the parallax.
  */
 export function packsPayload({ wallpapers }: PublicSiteData) {
-  const packs = wallpapers.map((w) => ({
-    id: w.id,
-    title: w.title,
-    category: w.category,
-    width: w.width,
-    height: w.height,
-    updatedAt: w.updatedAt,
-    files: {
-      image: originalUrl(w.imageUrl),
-      depth: originalUrl(w.depthUrl),
-      thumb: originalUrl(w.thumbUrl),
-      bg: w.bgUrl ? originalUrl(w.bgUrl) : null,
-      loop: w.loopUrl ? originalUrl(w.loopUrl) : null,
-    },
-    config: w.config,
-  }));
+  const packs = wallpapers.map(toPack);
   return { version: hash(JSON.stringify(packs)), packs };
 }
 

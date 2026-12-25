@@ -6,9 +6,9 @@ import type { SiteSettings } from "@/lib/site";
 
 export type NavLink = { href: string; label: string };
 
-export function Logo({ className = "" }: { className?: string }) {
+export function Logo({ href = "#top", className = "" }: { href?: string; className?: string }) {
   return (
-    <a href="#top" className={`font-serif text-[clamp(1.4rem,1.15rem+0.8vw,2rem)] leading-none font-bold tracking-tight text-ink ${className}`} aria-label="Auradepth home">
+    <a href={href} className={`font-serif text-[clamp(1.4rem,1.15rem+0.8vw,2rem)] leading-none font-bold tracking-tight text-ink ${className}`} aria-label="Auradepth home">
       Auradepth
     </a>
   );
@@ -18,7 +18,17 @@ export function Logo({ className = "" }: { className?: string }) {
  * Thin announcement bar + sticky navbar, both in the page's container. Links collapse into a
  * menu below lg.
  */
-export default function SiteHeader({ settings, links, notice }: { settings: SiteSettings; links: NavLink[]; notice: string }) {
+export default function SiteHeader({
+  settings,
+  links,
+  notice,
+  home,
+}: {
+  settings: SiteSettings;
+  links: NavLink[];
+  notice: string;
+  home?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -38,7 +48,7 @@ export default function SiteHeader({ settings, links, notice }: { settings: Site
         }`}
       >
         <div className="container-main flex h-full items-center justify-between gap-4 border-b border-ink/20">
-          <Logo />
+          <Logo href={home} />
           <nav className="hidden items-center gap-[clamp(1rem,2.2vw,2.75rem)] lg:flex" aria-label="Main">
             {links.map((l) => (
               <a key={l.href} href={l.href} className="text-[clamp(0.95rem,0.9rem+0.2vw,1.125rem)] font-medium text-ink hover:text-rust">

@@ -9,6 +9,17 @@ same pack, `config.json` and screen shape.
 
 ---
 
+## New (25 December 2026): unlock codes for custom wallpapers
+
+The website now sells wallpapers made for one customer. The customer gets a code on WhatsApp and types
+it into the app, which downloads a wallpaper nobody else can see. What to build: **section 12**. Two
+parts are easy to miss:
+
+- **The normal sync must never delete an unlocked wallpaper** (it is never listed in `/api/packs`).
+- **The code is checked by the website, not by the app.** Don't put codes in the APK or in your own tables.
+
+Rendering doesn't change: an unlocked wallpaper is a normal pack.
+
 ## Start here (24 December 2026): winter pack, touch, clock
 
 **Needs a new APK, wanted before 31 December.** Five new wallpapers (`winter-*`) use effects that aren't in
@@ -594,8 +605,9 @@ Run it in the background on app start and from the worker below. Never block the
 3. Download to a temporary file, check it (HTTP 200, full length, image decodes), then rename it into
    place. Update a pack's manifest entry only once all its files are there, so a pack never mixes old
    and new files.
-4. Packs that came from the server and are no longer listed: remove them, **except the one set as the
-   wallpaper now** (keep it until the user picks another). An empty `packs` list is an error, not
+4. Packs that came from **this endpoint** and are no longer listed: remove them, **except the one set as the
+   wallpaper now** (keep it until the user picks another), and **never a pack from an unlock code**
+   (section 12): those are never listed here. An empty `packs` list is an error, not
    "delete everything".
 5. Tell the picker to refresh. If the active pack changed, reload it on the GL thread (section 7).
 
@@ -664,3 +676,97 @@ Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `v
 - [ ] Connection cut in the middle of a sync: no broken pack, and the next sync completes it
 - [ ] Higher `versionCode` in `/admin`: dialog and one notification. Same or `null`: nothing
 - [ ] The new APK installs over the old one and keeps the downloaded packs
+
+---
+
+## 12. Unlock codes (custom wallpapers)
+
+A customer pays for a wallpaper made only for them and gets a code such as `AURA-7K2P-9XQM`. The app
+sends it to the website and gets the wallpaper back.
+
+### `POST /api/unlock`
+
+No key or login. Same address as the other endpoints. Send JSON with `Content-Type: application/json`:
+
+```json
+{ "code": "aura 7k2p 9xqm", "deviceId": "9774d56d682e549c" }
+```
+
+- **`code`**: what the user typed, as it is. The server ignores case, spaces and dashes, works without
+  the `AURA`, and reads `O` as `0` and `I` or `L` as `1`. Don't check the format in the app.
+- **`deviceId`**: 8 to 200 characters, **the same every time on the same phone, also after a reinstall**.
+  Use `Settings.Secure.ANDROID_ID`. A random id made at install would use up one of the customer's phones
+  on each reinstall. The server stores only a hash of it.
+
+`200`:
+
+```json
+{
+  "code": "AURA-7K2P-9XQM",
+  "pack": {
+    "id": "custom-3f9a1c07be52",
+    "title": "Bruno in the sunflowers",
+    "category": "custom",
+    "width": 1024,
+    "height": 2048,
+    "updatedAt": "2026-12-25T09:12:44.120Z",
+    "files": { "image": "https://...", "depth": "https://...", "thumb": "https://...", "bg": null, "loop": null },
+    "config": { "movement": 0.07, "...": "every key of section 3" }
+  }
+}
+```
+
+`pack` has exactly the shape of one entry of `/api/packs`, so the same parser and downloader work (the
+file URLs as given, a temporary file first, then rename). Save the returned `code`: it is the tidy form.
+
+Any other status has `{ "reason": "...", "error": "..." }`. Act on `reason`. `error` is an English
+sentence that may be shown as it is.
+
+| Status | `reason` | What the app does |
+|---|---|---|
+| 400 | `bad_request` | Bug in the request (no code, or a missing or short `deviceId`) |
+| 404 | `invalid_code` | Show "This code isn't right", keep the typed text |
+| 403 | `device_limit` | The code is on as many phones as it allows. Show the message |
+| 410 | `revoked` | The code was turned off. Show the message |
+| 429 | `rate_limited` | Too many wrong codes from this network. Try again in an hour |
+| 500 | `unavailable` | Try again later |
+
+### In the app
+
+1. **Redeem code** screen, easy to find from the picker: one text field and one button. The website and
+   the WhatsApp message to the customer both say "tap Redeem code", so use that name. While it loads,
+   disable the button. No network: say so, and keep the code in the field.
+2. On `200`: download the files to `filesDir/wallpapers/<id>/`, then show the live preview with the
+   button to set it as the wallpaper.
+3. **Manifest:** mark the pack as `"source": "code"` and save its `code`. The sync of section 11 skips these packs
+   completely: it never removes, hides or changes them. Do the same in any clean-up of old files.
+4. **Picker:** show them in their own group, **My wallpapers**, before the public categories. Leave out
+   the group when it is empty. They never count as "new wallpapers" in notifications.
+5. **Refresh:** we may improve a wallpaper after delivery. In the 12-hour worker (section 11), send each saved code
+   again. If `updatedAt` changed, update the pack as in step 2 of the sync. Asking again from the same phone
+   doesn't use up another place.
+6. **A failed refresh never removes anything**, whatever the `reason`: the customer has paid for it. It works
+   offline for good once downloaded.
+7. **Reinstall or new phone:** the user types the code again. The same phone always works. A new phone
+   takes another place (2 by default). When none is left, we free them in the dashboard.
+8. Never write the code or `deviceId` to logs or analytics.
+
+### Trying it
+
+Ask the web side for a test code (`/admin` → **Private**). From a computer:
+
+```bash
+curl -X POST https://auradepth.me/api/unlock -H "Content-Type: application/json" \
+  -d '{"code":"AURA-XXXX-XXXX","deviceId":"test-device-1"}'
+```
+
+### Done when
+
+- [ ] A right code, typed in lower case with spaces, downloads the wallpaper and sets it, with correct parallax
+- [ ] It isn't in the public collection, on this or any other phone
+- [ ] **After the normal sync (also one where `/api/packs` changed) and an app restart it is still there**
+- [ ] Wrong code, turned-off code, full code and airplane mode each show their own message
+- [ ] Uninstall, reinstall, same code: works, and the dashboard still counts one phone
+- [ ] Downloaded, then airplane mode and a restart of the phone: the wallpaper still runs
+- [ ] A tuning change in `/admin` reaches the phone with the 12-hour worker
+- [ ] The app update over an older version keeps the unlocked wallpapers

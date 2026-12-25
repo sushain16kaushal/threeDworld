@@ -3,13 +3,21 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { FeedbackList, Polls, Requests } from "./Engagement";
+import PrivateWallpapers from "./PrivateWallpapers";
 import { api, initialConfig, loadImage, toWebp, uploadToImageKit } from "@/lib/admin";
+import type { CustomRequest } from "@/lib/engagement";
+import { newPrivateId } from "@/lib/unlock";
 import { SLUG_RE, categoryLabel, resizedUrl, slugify, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 
-type Tab = "wallpapers" | "add" | "settings" | "account";
+type Tab = "wallpapers" | "add" | "private" | "requests" | "feedback" | "poll" | "settings" | "account";
 const TABS: { id: Tab; label: string }[] = [
   { id: "wallpapers", label: "Wallpapers" },
   { id: "add", label: "Add wallpaper" },
+  { id: "private", label: "Private" },
+  { id: "requests", label: "Custom requests" },
+  { id: "feedback", label: "Feedback" },
+  { id: "poll", label: "Poll" },
   { id: "settings", label: "APK & site" },
   { id: "account", label: "Account" },
 ];
@@ -65,16 +73,22 @@ export default function AdminDashboard() {
       <main className="container-main flex-1 py-8">
         {loadError && <p className="mb-4 rounded-xl bg-red-500/15 p-3 text-sm text-red-200">{loadError}</p>}
         {tab === "wallpapers" &&
-          (wallpapers ? <WallpaperList wallpapers={wallpapers} onChange={setWallpapers} /> : !loadError && <p className="text-copy">Loading...</p>)}
+          (wallpapers ? <WallpaperList wallpapers={wallpapers.filter((w) => !w.isPrivate)} onChange={setWallpapers} /> : !loadError && <p className="text-copy">Loading...</p>)}
         {tab === "add" && (
           <AddWallpaper
             wallpapers={wallpapers ?? []}
-            onAdded={(list) => {
+            onAdded={(list, isPrivate) => {
               setWallpapers(list);
-              setTab("wallpapers");
+              setTab(isPrivate ? "private" : "wallpapers");
             }}
           />
         )}
+        {tab === "private" && wallpapers && (
+          <PrivateWallpapers wallpapers={wallpapers.filter((w) => w.isPrivate)} onChange={setWallpapers} />
+        )}
+        {tab === "requests" && <Requests />}
+        {tab === "feedback" && <FeedbackList />}
+        {tab === "poll" && <Polls />}
         {tab === "settings" && <SettingsForm />}
         {tab === "account" && <AccountForm />}
       </main>
@@ -201,7 +215,7 @@ function EditableText({ value, label, onSave }: { value: string; label: string; 
   );
 }
 
-function SmallButton(props: { onClick: () => void; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
+export function SmallButton(props: { onClick: () => void; disabled?: boolean; danger?: boolean; children: React.ReactNode }) {
   return (
     <button
       onClick={props.onClick}
@@ -217,28 +231,39 @@ function SmallButton(props: { onClick: () => void; disabled?: boolean; danger?: 
 
 // ---------- Add ----------
 
-function AddWallpaper({ wallpapers, onAdded }: { wallpapers: SiteWallpaper[]; onAdded: (list: SiteWallpaper[]) => void }) {
+function AddWallpaper({ wallpapers, onAdded }: { wallpapers: SiteWallpaper[]; onAdded: (list: SiteWallpaper[], isPrivate: boolean) => void }) {
   const [title, setTitle] = useState("");
   const [id, setId] = useState("");
   const [idTouched, setIdTouched] = useState(false);
   const [category, setCategory] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [depth, setDepth] = useState<File | null>(null);
+  const [bg, setBg] = useState<File | null>(null);
   const [publish, setPublish] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [privateId] = useState(newPrivateId);
+  const [requestId, setRequestId] = useState("");
+  const [requests, setRequests] = useState<CustomRequest[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const categories = useMemo(() => [...new Set(wallpapers.map((w) => w.category))], [wallpapers]);
-  const slug = idTouched ? id : slugify(title);
+  const categories = useMemo(() => [...new Set(wallpapers.filter((w) => !w.isPrivate).map((w) => w.category))], [wallpapers]);
+  const slug = isPrivate ? privateId : idTouched ? id : slugify(title);
+
+  useEffect(() => {
+    api<CustomRequest[]>("/api/admin/requests").then(setRequests, () => {}); // optional: a private one works without a request
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const cat = slugify(category);
+    const cat = isPrivate ? "custom" : slugify(category);
     if (!SLUG_RE.test(slug)) return setError("The id may use only a-z, 0-9 and dashes.");
     if (wallpapers.some((w) => w.id === slug)) return setError(`"${slug}" is already used. Pick another id.`);
     if (!cat) return setError("Pick or type a category.");
     if (!image || !depth) return setError("Choose the image and its depth map.");
     if (depth.type !== "image/png") return setError("The depth map must be a PNG (npm run depth makes one).");
+
+    if (bg && bg.type !== "image/webp") return setError("The background layer must be the bg.webp that npm run bg makes.");
 
     const urls: string[] = [];
     try {
@@ -253,10 +278,11 @@ function AddWallpaper({ wallpapers, onAdded }: { wallpapers: SiteWallpaper[]; on
 
       setStatus("Uploading to ImageKit...");
       const folder = `/auradepth/packs/${slug}`;
-      const [up1, up2, up3] = await Promise.all([
+      const [up1, up2, up3, up4] = await Promise.all([
         uploadToImageKit(imageBlob, "image.webp", folder),
         uploadToImageKit(depth, "depth.png", folder),
         uploadToImageKit(thumbBlob, "thumb.webp", folder),
+        bg ? uploadToImageKit(bg, "bg.webp", folder) : null,
       ]);
 
       setStatus("Saving...");
@@ -272,10 +298,14 @@ function AddWallpaper({ wallpapers, onAdded }: { wallpapers: SiteWallpaper[]; on
         depthFileId: up2.fileId,
         thumbUrl: up3.url,
         thumbFileId: up3.fileId,
+        bgUrl: up4?.url,
+        bgFileId: up4?.fileId,
         config,
         published: publish,
+        isPrivate,
+        requestId: isPrivate ? requestId : undefined,
       });
-      onAdded(list);
+      onAdded(list, isPrivate);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add the wallpaper.");
       setStatus(null);
@@ -292,41 +322,63 @@ function AddWallpaper({ wallpapers, onAdded }: { wallpapers: SiteWallpaper[]; on
         and framing are set safely from the depth map; fine-tune them in the editor afterwards.
       </p>
       <form onSubmit={submit} className="glass mt-6 grid gap-5 rounded-3xl p-6">
+        <label className="flex cursor-pointer items-center gap-3 text-copy">
+          <input type="checkbox" className="h-4 w-4 shrink-0 accent-aura-cyan" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
+          Private: for one customer, opened with an unlock code
+        </label>
+        {isPrivate && (
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-copy">Made for (optional)</span>
+            <select className="input bg-ink-900" value={requestId} onChange={(e) => setRequestId(e.target.value)}>
+              <option value="">No request</option>
+              {requests.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}: {r.idea.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="block">
-          <span className="mb-1.5 block text-sm font-medium text-copy">Title</span>
+          <span className="mb-1.5 block text-sm font-medium text-copy">{isPrivate ? "Title (the customer sees it)" : "Title"}</span>
           <input className="input" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Neon Alley" />
         </label>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-copy">Id (in the URL and the app)</span>
-            <input
-              className="input font-mono"
-              value={slug}
-              onChange={(e) => {
-                setIdTouched(true);
-                setId(e.target.value.toLowerCase());
-              }}
-              placeholder="cybercity-neon-alley"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-copy">Category</span>
-            <input className="input" list="categories" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="cybercity" />
-            <datalist id="categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
-        </div>
+        {!isPrivate && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-copy">Id (in the URL and the app)</span>
+              <input
+                className="input font-mono"
+                value={slug}
+                onChange={(e) => {
+                  setIdTouched(true);
+                  setId(e.target.value.toLowerCase());
+                }}
+                placeholder="cybercity-neon-alley"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-copy">Category</span>
+              <input className="input" list="categories" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="cybercity" />
+              <datalist id="categories">
+                {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+        )}
         <div className="grid gap-5 sm:grid-cols-2">
           <FileField label="Image (WebP, PNG or JPG)" accept="image/webp,image/png,image/jpeg" file={image} onFile={setImage} />
           <FileField label="Depth map (PNG)" accept="image/png" file={depth} onFile={setDepth} />
+          <FileField label="Background layer, bg.webp (optional)" accept="image/webp" file={bg} onFile={setBg} />
         </div>
-        <label className="flex cursor-pointer items-center gap-3 text-copy">
-          <input type="checkbox" className="h-4 w-4 accent-aura-cyan" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
-          Show on the website right away
-        </label>
+        {!isPrivate && (
+          <label className="flex cursor-pointer items-center gap-3 text-copy">
+            <input type="checkbox" className="h-4 w-4 accent-aura-cyan" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
+            Show on the website right away
+          </label>
+        )}
         {error && <p className="rounded-xl bg-red-500/15 p-3 text-sm text-red-200">{error}</p>}
         <button disabled={!!status} className="min-h-12 rounded-full bg-aura font-semibold text-white disabled:opacity-60">
           {status ?? "Upload and add"}

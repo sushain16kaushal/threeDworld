@@ -7,7 +7,7 @@ import type { WallpaperConfig } from "@/lib/motion";
 /** Cache tag of everything the landing page shows. Admin changes expire it. */
 export const SITE_TAG = "site";
 
-type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "updatedAt"> & {
+type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "isPrivate" | "updatedAt"> & {
   updatedAt: Date;
   imageFileId: string | null;
   depthFileId: string | null;
@@ -17,6 +17,8 @@ type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "updatedAt"> & {
   bgFileId?: string | null;
   loopUrl?: string | null;
   loopFileId?: string | null;
+  // Missing (undefined) until migration 0006 has run.
+  isPrivate?: boolean;
 };
 
 const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
@@ -33,6 +35,7 @@ const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
   config: withDefaults(r.config),
   published: r.published,
   featured: r.featured,
+  isPrivate: r.isPrivate ?? false,
   sortOrder: r.sortOrder,
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -106,6 +109,11 @@ export async function getWallpaperRow(id: string) {
   return row ?? null;
 }
 
+export async function getWallpaper(id: string) {
+  const row = await getWallpaperRow(id);
+  return row && toWallpaper(row);
+}
+
 export const getSettings = readSettings;
 
 export type NewWallpaper = {
@@ -120,13 +128,19 @@ export type NewWallpaper = {
   imageFileId: string;
   depthFileId: string;
   thumbFileId: string;
+  bgUrl: string | null;
+  bgFileId: string | null;
   config: WallpaperConfig;
   published: boolean;
 };
 
-export async function insertWallpaper(w: NewWallpaper) {
-  const [{ next }] = await sql<{ next: number }[]>`select coalesce(max(sort_order), -1) + 1 as next from wallpapers`;
-  await sql`insert into wallpapers ${sql({ ...w, config: sql.json(w.config), sortOrder: next })}`;
+/** With `unlock` it is a private wallpaper, saved together with its code. */
+export async function insertWallpaper(w: NewWallpaper, unlock?: { code: string; requestId: string | null; maxDevices: number }) {
+  await sql.begin(async (tx) => {
+    const [{ next }] = await tx<{ next: number }[]>`select coalesce(max(sort_order), -1) + 1 as next from wallpapers`;
+    await tx`insert into wallpapers ${tx({ ...w, config: tx.json(w.config), sortOrder: next, ...(unlock && { isPrivate: true }) })}`;
+    if (unlock) await tx`insert into unlock_codes ${tx({ ...unlock, wallpaperId: w.id })}`;
+  });
 }
 
 export type WallpaperPatch = Partial<{

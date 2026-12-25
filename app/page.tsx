@@ -1,14 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import ApkButton from "@/components/site/ApkButton";
 import Collection from "@/components/site/Collection";
+import CustomBanner from "@/components/site/CustomBanner";
 import DepthLayers from "@/components/site/DepthLayers";
+import FeedbackForm from "@/components/site/FeedbackForm";
+import { Accent, SectionTitle } from "@/components/site/Heading";
 import Hero from "@/components/site/Hero";
 import OpenButton from "@/components/site/OpenButton";
-import SiteHeader, { Logo, type NavLink } from "@/components/site/SiteHeader";
+import Poll from "@/components/site/Poll";
+import SiteFooter from "@/components/site/SiteFooter";
+import SiteHeader, { type NavLink } from "@/components/site/SiteHeader";
 import type { WallpaperConfig } from "@/lib/motion";
 import { REVIEWS } from "@/lib/reviews";
 import { landingJsonLd } from "@/lib/seo";
 import { getPublicSiteData } from "@/lib/server/data";
+import { getPublicExtras } from "@/lib/server/engagement";
 import { categoryLabel, previewImageUrl, type SiteWallpaper } from "@/lib/site";
 
 /** Here and not in the layout, so the admin pages don't claim to be this page. */
@@ -62,7 +68,8 @@ const FAQ: { q: string; a: string }[] = [
  * (cached; an admin change refreshes it). Live previews only, no settings.
  */
 export default async function Home() {
-  const { wallpapers, settings } = await getPublicSiteData();
+  const [{ wallpapers, settings }, extras] = await Promise.all([getPublicSiteData(), getPublicExtras()]);
+  const reviews = [...REVIEWS, ...extras.reviews];
   const featured = wallpapers.find((w) => w.featured) ?? wallpapers[0] ?? null;
 
   const categories = [...new Set(wallpapers.map((w) => w.category))].map((id) => {
@@ -80,8 +87,9 @@ export default async function Home() {
   const links: NavLink[] = [
     { href: "#top", label: "Home" },
     { href: "#wallpapers", label: "Wallpapers" },
+    { href: "/custom", label: "Custom" },
     { href: "#how", label: "How it works" },
-    ...(REVIEWS.length ? [{ href: "#reviews", label: "Reviews" }] : []),
+    ...(reviews.length ? [{ href: "#reviews", label: "Reviews" }] : []),
     { href: "#faq", label: "FAQ" },
   ];
   const notice = [
@@ -122,9 +130,11 @@ export default async function Home() {
           </div>
         </section>
 
+        <CustomBanner />
+
         {lookImage && (
           <section>
-            <div className="container-main grid items-center gap-x-[clamp(2rem,4vw,5rem)] gap-y-6 border-t border-ink/20 py-[clamp(2rem,4vw,4rem)] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            <div className="container-main grid items-center gap-x-[clamp(2rem,4vw,5rem)] gap-y-6 py-[clamp(2rem,4vw,4rem)] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
               {/* eslint-disable-next-line @next/next/no-img-element -- ImageKit resizes it */}
               <img
                 src={previewImageUrl(lookImage.imageUrl, 1200)}
@@ -234,15 +244,24 @@ export default async function Home() {
           </section>
         )}
 
-        {REVIEWS.length > 0 && (
+        {extras.poll && (
+          <section id="poll" className="scroll-mt-(--nav-h)">
+            <div className="container-main border-t border-ink/20 py-[clamp(2rem,4vw,4rem)]">
+              {/* key: a new poll starts fresh */}
+              <Poll key={extras.poll.id} poll={extras.poll} />
+            </div>
+          </section>
+        )}
+
+        {reviews.length > 0 && (
           <section id="reviews" className="scroll-mt-(--nav-h)">
             <div className="container-main border-t border-ink/20 py-[clamp(2rem,4vw,4rem)]">
               <SectionTitle>
                 What users <Accent>say.</Accent>
               </SectionTitle>
               <ul className="mt-[clamp(1.25rem,2.5vw,2rem)] grid gap-[clamp(0.75rem,1.4vw,1.5rem)] md:grid-cols-3">
-                {REVIEWS.map((r) => (
-                  <li key={r.name} className="rounded-[6px] border border-ink/20 bg-white/40 p-[clamp(1.25rem,2vw,2rem)]">
+                {reviews.map((r, i) => (
+                  <li key={i} className="rounded-[6px] border border-ink/20 bg-white/40 p-[clamp(1.25rem,2vw,2rem)]">
                     <p className="font-semibold text-ink">{r.name}</p>
                     <p className="mt-1 text-rust" aria-label={`${r.rating} out of 5 stars`}>
                       {"★".repeat(r.rating)}
@@ -255,6 +274,20 @@ export default async function Home() {
             </div>
           </section>
         )}
+
+        <section id="feedback" className="scroll-mt-(--nav-h)">
+          <div className="container-main grid gap-x-[clamp(2rem,4vw,5rem)] gap-y-6 border-t border-ink/20 py-[clamp(2rem,4vw,4rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+            <div>
+              <SectionTitle>
+                Tell us what you <Accent>think.</Accent>
+              </SectionTitle>
+              <p className="mt-4 max-w-[42ch] text-fluid-lg leading-relaxed text-body">
+                What do you like, and what should we fix? We read every message.
+              </p>
+            </div>
+            <FeedbackForm />
+          </div>
+        </section>
 
         <section id="faq" className="scroll-mt-(--nav-h)">
           <div className="container-main border-t border-ink/20 py-[clamp(2rem,4vw,4rem)]">
@@ -308,35 +341,7 @@ export default async function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-ink/20">
-        <div className="container-main grid gap-8 py-[clamp(2rem,3.5vw,3.5rem)] sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr] lg:divide-x lg:divide-ink/20">
-          <div>
-            <Logo />
-            <p className="mt-3 max-w-[32ch] text-fluid-sm text-body">3D depth live wallpapers for Android.</p>
-          </div>
-          <nav aria-label="Footer" className="lg:pl-[clamp(1.5rem,3vw,3rem)]">
-            <p className="text-fluid-sm font-bold text-ink">Quick links</p>
-            <ul className="mt-3 space-y-1.5 text-fluid-sm">
-              {links.map((l) => (
-                <li key={l.href}>
-                  <a href={l.href} className="text-body hover:text-rust">
-                    {l.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <div className="lg:pl-[clamp(1.5rem,3vw,3rem)]">
-            <p className="text-fluid-sm font-bold text-ink">Get the app</p>
-            <div className="mt-3">
-              <ApkButton settings={settings} tone="ink" size="sm" />
-            </div>
-          </div>
-        </div>
-        <p className="bg-rust px-4 py-2.5 text-center text-fluid-sm font-medium text-white">
-          © Auradepth. All rights reserved.
-        </p>
-      </footer>
+      <SiteFooter settings={settings} links={[...links, { href: "#feedback", label: "Feedback" }]} />
     </div>
   );
 }
@@ -349,14 +354,6 @@ function strongest(wallpapers: SiteWallpaper[], key: keyof WallpaperConfig) {
     if (v > 0.05 && (!best || v > (best.config[key] as number))) best = w;
   }
   return best;
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="max-w-[24ch] font-serif text-fluid-h2 leading-tight font-bold tracking-[-0.015em] text-ink text-balance">{children}</h2>;
-}
-
-function Accent({ children }: { children: React.ReactNode }) {
-  return <span className="text-rust">{children}</span>;
 }
 
 function Feature({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {

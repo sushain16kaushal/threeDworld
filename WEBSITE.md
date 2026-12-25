@@ -7,7 +7,8 @@ admin dashboard (`/admin`).
 | Route | What it is | Who |
 |---|---|---|
 | `/` | Landing page. Hero phone = the "hero" wallpaper, gallery = every shown wallpaper | Everyone |
-| `/admin` | Dashboard: show/hide, order, hero, rename, delete, add wallpapers, APK link, password | Admin |
+| `/custom` | Custom wallpapers: the pitch and the request form | Everyone |
+| `/admin` | Dashboard: private wallpapers, custom requests, feedback, poll, show/hide, order, hero, rename, delete, add wallpapers, APK link, password | Admin |
 | `/admin/editor` | The tuning tool (same as `/preview`) on the website's wallpapers, with **Save to website** | Admin |
 | `/preview` | The original tool on the local packs in `public/packs/` | Admin (or `PREVIEW_PUBLIC=1`) |
 
@@ -32,7 +33,8 @@ admin dashboard (`/admin`).
   `<domain>/sitemap.xml` in Google Search Console.
 
 - **Android app API** (public, read-only; contract in section 11 of
-  [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)): `/api/sync-state`, `/api/packs`, `/api/app-update`.
+  [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)): `/api/sync-state`, `/api/packs`, `/api/app-update`, and
+  `POST /api/unlock` (section 12).
   An APK release goes live from **APK & site** only when it is complete (link, version name and code,
   SHA-256), hosted on the app's GitHub releases or this site, and downloadable. `npm test` covers it.
   "This site" is `NEXT_PUBLIC_SITE_URL`, else Vercel's production domain.
@@ -49,6 +51,41 @@ npm run dev
 
 `npm run admin:user` also resets a forgotten password. The password comes from the
 environment, never the command line, and only its hash is stored.
+
+## Custom requests, feedback and the poll
+
+Tables in `supabase/migrations/0005_engagement.sql`: run `npm run db:migrate` before deploying. Until
+then the page works, but there is no poll and the forms answer with an error.
+They are separate from the Android app's own `polls`, `poll_votes` and `wallpaper_feedback` in the same database;
+the dashboard shows those too, read-only.
+
+- **Custom requests** (`/custom`): saved first, then the visitor continues on WhatsApp. The WhatsApp
+  number, the starting price and the choices are in `lib/engagement.ts`. **`FAST_DELIVERY`
+  (`true`) promises delivery within 24 hours of payment**, which needs a released app that can receive
+  a private wallpaper. `false` takes the promise off: the delivery date is then agreed with each quote.
+- **Feedback**: one becomes a review on the landing page only if its sender allowed it and an admin
+  ticks **On website** (the newest 6 show).
+- **Poll**: one runs at a time, started in the dashboard. One vote per browser (a cookie), so it is a
+  guide, not a fraud-proof count.
+- Spam: a hidden field and an hourly limit per network, by a keyed hash of the IP (the IP isn't stored).
+- Requests hold names and phone numbers: delete the ones you no longer need.
+
+## Private wallpapers and unlock codes
+
+A wallpaper for one customer: never on the website or in `/api/packs` (the database refuses to publish
+one). The app gets it from `POST /api/unlock` with its code (section 12 of
+[ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)). Tables: `supabase/migrations/0006_private_wallpapers.sql`.
+
+1. Put the image in `/private/images`, **not `/images`**: `/images` and `/public/packs` are in git, public
+   on the website and copied into the Android export. `/private` is in none of them.
+2. `npm run depth -- --private`, then `npm run bg -- --private`. The pack is in `/private/packs/<name>/`.
+3. Dashboard > **Add wallpaper** > tick **Private**, choose the customer's request, and upload `image.webp`,
+   `depth.png` and `bg.webp`.
+4. **Private** tab: **Tune** it, try the code on your own phone, press **Reset phones**, then **Send on WhatsApp**.
+
+A code works on 2 phones unless changed there. **Turn code off** stops new phones only: a phone that has the
+wallpaper keeps it. **Delete** removes the files too. The files have unguessable addresses on ImageKit but no
+login, so whoever has the address can open them. Delete the customer's photos from `/private` after delivery.
 
 ## New wallpapers
 

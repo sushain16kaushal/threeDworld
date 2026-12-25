@@ -46,3 +46,6 @@ next-env.d.ts
 
 # outpainting work files (npm run prep:outpaint)
 /outpaint/
+
+# customers' wallpapers and photos (npm run depth -- --private): never commit
+/private/

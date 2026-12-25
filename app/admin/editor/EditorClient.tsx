@@ -21,7 +21,7 @@ export default function EditorClient() {
     () =>
       wallpapers?.map((w) => ({
         id: w.id,
-        title: w.published ? w.title : `${w.title} (hidden)`,
+        title: w.published ? w.title : `${w.title} (${w.isPrivate ? "private" : "hidden"})`,
         width: w.width,
         height: w.height,
         files: {
