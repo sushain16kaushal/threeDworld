@@ -170,6 +170,12 @@ function WallpaperList({ wallpapers, onChange }: { wallpapers: SiteWallpaper[]; 
                 />
                 Shown
               </label>
+              <MinAppVersion
+                key={w.minAppVersionCode}
+                value={w.minAppVersionCode}
+                disabled={!!busy}
+                onSave={(minAppVersionCode) => patch(w.id, { minAppVersionCode })}
+              />
               {!w.featured && (
                 <SmallButton disabled={!!busy} onClick={() => patch(w.id, { featured: true })}>
                   Make hero
@@ -212,6 +218,36 @@ function EditableText({ value, label, onSave }: { value: string; label: string; 
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className="w-full rounded-lg bg-transparent px-1 py-0.5 font-semibold text-white outline-none hover:bg-white/5 focus:bg-white/5 focus:outline-1 focus:outline-aura-cyan"
     />
+  );
+}
+
+/** Older apps hide the wallpaper. Empty: every app shows it. */
+function MinAppVersion({ value, disabled, onSave }: { value: number | null; disabled: boolean; onSave: (v: number | null) => void }) {
+  const [draft, setDraft] = useState(value?.toString() ?? "");
+  const commit = () => {
+    const v = draft === "" ? null : Number(draft);
+    if (v !== value) onSave(v);
+  };
+  return (
+    <label
+      className="flex min-h-10 items-center gap-2 rounded-full px-3 ring-1 ring-white/15"
+      title="Lowest app version code that can show this wallpaper. Leave empty unless it needs a feature older apps don't have."
+    >
+      Min app code
+      <input
+        type="number"
+        min={1}
+        step={1}
+        inputMode="numeric"
+        placeholder="any"
+        value={draft}
+        disabled={disabled}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        className="w-14 rounded bg-transparent px-1 text-white outline-none focus:bg-white/5 focus:outline-1 focus:outline-aura-cyan"
+      />
+    </label>
   );
 }
 

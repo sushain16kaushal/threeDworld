@@ -13,7 +13,7 @@ import { deleteFiles } from "@/lib/server/imagekit";
 import { badRequest, parseConfig, str } from "@/lib/server/validate";
 import { SLUG_RE } from "@/lib/site";
 
-/** Changes title, category, config, published, or makes it the hero wallpaper (featured: true). */
+/** Changes title, category, config, published, minAppVersionCode, or makes it the hero wallpaper (featured: true). */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/wallpapers/[id]">) {
   const auth = await requireAdmin();
   if ("response" in auth) return auth.response;
@@ -38,6 +38,13 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/wall
     const config = parseConfig(b.config);
     if (!config) return badRequest("Invalid config.");
     patch.config = config;
+  }
+  if ("minAppVersionCode" in b) {
+    const v = b.minAppVersionCode;
+    if (v !== null && !(Number.isInteger(v) && v >= 1 && v <= 2_100_000_000)) {
+      return badRequest("The app version code must be a whole number from 1, or empty.");
+    }
+    patch.minAppVersionCode = v;
   }
   if ("published" in b) {
     if (b.published === false && existing.featured) return badRequest("Pick another hero wallpaper before hiding this one.");

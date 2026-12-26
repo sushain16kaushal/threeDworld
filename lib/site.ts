@@ -20,6 +20,8 @@ export type SiteWallpaper = {
   /** Made for one customer: only an unlock code opens it (lib/unlock.ts). Never published. */
   isPrivate: boolean;
   sortOrder: number;
+  /** Lowest Android versionCode that can show it (it needs something native in the app). null = all. */
+  minAppVersionCode: number | null;
   /** Last change (ISO time). The Android app re-downloads a pack when this changes. */
   updatedAt: string;
 };

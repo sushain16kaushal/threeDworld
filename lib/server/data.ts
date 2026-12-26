@@ -7,7 +7,7 @@ import type { WallpaperConfig } from "@/lib/motion";
 /** Cache tag of everything the landing page shows. Admin changes expire it. */
 export const SITE_TAG = "site";
 
-type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "isPrivate" | "updatedAt"> & {
+type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "isPrivate" | "minAppVersionCode" | "updatedAt"> & {
   updatedAt: Date;
   imageFileId: string | null;
   depthFileId: string | null;
@@ -19,6 +19,8 @@ type WallpaperRow = Omit<SiteWallpaper, "bgUrl" | "loopUrl" | "isPrivate" | "upd
   loopFileId?: string | null;
   // Missing (undefined) until migration 0006 has run.
   isPrivate?: boolean;
+  // Missing (undefined) until migration 0007 has run.
+  minAppVersionCode?: number | null;
 };
 
 const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
@@ -37,6 +39,7 @@ const toWallpaper = (r: WallpaperRow): SiteWallpaper => ({
   featured: r.featured,
   isPrivate: r.isPrivate ?? false,
   sortOrder: r.sortOrder,
+  minAppVersionCode: r.minAppVersionCode ?? null,
   updatedAt: r.updatedAt.toISOString(),
 });
 
@@ -148,6 +151,7 @@ export type WallpaperPatch = Partial<{
   category: string;
   config: WallpaperConfig;
   published: boolean;
+  minAppVersionCode: number | null;
 }>;
 
 export async function updateWallpaper(id: string, patch: WallpaperPatch) {

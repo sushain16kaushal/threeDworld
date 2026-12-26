@@ -52,6 +52,7 @@ const wallpaper = (id: string): SiteWallpaper => ({
   featured: false,
   isPrivate: false,
   sortOrder: 0,
+  minAppVersionCode: null,
   updatedAt: "2026-12-23T10:30:00.000Z",
 });
 const setSite = (wallpapers: SiteWallpaper[], settings = release) => {
@@ -85,7 +86,12 @@ describe("GET /api/sync-state", () => {
     expect(res.headers.get("cache-control")).toBe("no-cache");
     const etag = res.headers.get("etag")!;
     const { version } = await (await getPacks(request())).json();
-    expect(await res.json()).toEqual({ packsVersion: version, appVersionCode: 6, notBefore: release.apkNotBefore });
+    expect(await res.json()).toEqual({
+      packsVersion: version,
+      shaderVersion: expect.stringMatching(/^[0-9a-f]{16}$/),
+      appVersionCode: 6,
+      notBefore: release.apkNotBefore,
+    });
 
     for (const sent of [etag, `W/${etag}`, `"old", ${etag}`]) {
       const again = await getSyncState(request(sent));
@@ -138,6 +144,13 @@ describe("GET /api/packs", () => {
       ],
     });
     expect((await getPacks(request(res.headers.get("etag")!))).status).toBe(304);
+  });
+
+  it("has minAppVersionCode only on packs that need it", async () => {
+    setSite([wallpaper("a"), { ...wallpaper("b"), minAppVersionCode: 9 }]);
+    const { packs } = await (await getPacks(request())).json();
+    expect(packs[0]).not.toHaveProperty("minAppVersionCode");
+    expect(packs[1].minAppVersionCode).toBe(9);
   });
 });
 

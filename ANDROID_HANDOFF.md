@@ -9,6 +9,12 @@ same pack, `config.json` and screen shape.
 
 ---
 
+## New (26 December 2026): shader updates without a new APK
+
+`GET /api/shader` gives the app the current `parallax.frag`, so a new effect that is only shader code reaches
+installed apps like a wallpaper does. What to build: **`GET /api/shader`** in section 11, plus hiding packs
+whose `minAppVersionCode` is above the app's own version. The bundled shader stays in the APK as the fallback.
+
 ## New (25 December 2026): unlock codes for custom wallpapers
 
 The website now sells wallpapers made for one customer. The customer gets a code on WhatsApp and types
@@ -95,7 +101,7 @@ The live website's database already has these configs and every `bg.webp` (uploa
 
 1. **Never edit `parallax.frag`.** Use it byte for byte. If something looks wrong, the bug is in
    the Kotlin side (uniforms, textures, motion). If the shader really needs a change, it's made in
-   the web repo first and copied over.
+   the web repo first and copied over, or downloaded from `/api/shader` (section 11).
 2. **Port the maths, don't redesign it.** Constants, formulas and their order are below. Use the
    same values even where a different one seems nicer. Tuning happens in `config.json`.
 3. **Missing config keys fall back to the defaults** (section 3). Older packs don't have every key.
@@ -142,8 +148,8 @@ Run it again (or ask again) after every web update to the shader, packs or this 
 **Keep them in sync automatically.** Copying by hand makes the two apps drift apart. Either:
 - add the web repo as a git submodule and have a Gradle task copy the shader and packs into
   `assets/` before each build, or
-- download packs at runtime from the website's `/api/packs` (section 11). The shader still has to be
-  copied into the APK.
+- download packs at runtime from the website's `/api/packs` (section 11). The shader is still
+  copied into the APK as the fallback; newer versions of it come from `/api/shader`.
 
 Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for screen density.
 
@@ -523,7 +529,7 @@ Winter pack (compare with `reference/frames/winter-*`):
 
 ## 11. Content sync and app updates (website API)
 
-New wallpapers and new APKs reach installed apps through three public endpoints on the website. No
+New wallpapers and new APKs reach installed apps through four public endpoints on the website. No
 key or login: **the app needs only the website's address**, `https://auradepth.me`.
 Don't put Supabase or ImageKit keys in the APK; the database refuses the public key anyway.
 
@@ -531,9 +537,11 @@ Don't put Supabase or ImageKit keys in the APK; the database refuses the public 
 |---|---|
 | `GET /api/sync-state` | Did anything change? Ask this first |
 | `GET /api/packs` | All published wallpapers: new, changed and removed ones, without a new APK |
+| `GET /api/shader` | The current `parallax.frag` and how to set its uniforms, without a new APK |
 | `GET /api/app-update` | The latest APK: update dialog and notification |
 
-A shader or Kotlin change still needs a new APK. Wallpapers, titles, categories and config don't.
+A Kotlin change still needs a new APK, and so does a shader that needs something new from the app (touch, the clock,
+a texture, a video). Wallpapers, titles, categories, config and effects that are only shader code don't.
 The class names below are suggestions; fit them to the app.
 
 ### `GET /api/sync-state`
@@ -541,6 +549,7 @@ The class names below are suggestions; fit them to the app.
 ```json
 {
   "packsVersion": "bedbe785eb088ec6",
+  "shaderVersion": "9f2c1ab7e4012d38",
   "appVersionCode": 6,
   "notBefore": "2026-12-23T10:35:00.000Z"
 }
@@ -549,10 +558,12 @@ The class names below are suggestions; fit them to the app.
 - Send the saved `ETag` as `If-None-Match`. `304` (no body) means nothing changed: stop there.
 - `packsVersion` differs from the last synced one: fetch `/api/packs` (its `version` is the same
   string). It is an opaque string, not a date: compare it only for equality.
+- `shaderVersion` differs from the last one handled: fetch `/api/shader`. Also an opaque string. `null` or missing:
+  keep the shader you have.
 - `appVersionCode` is higher than `BuildConfig.VERSION_CODE`: fetch `/api/app-update`. It and
   `notBefore` are `null` while no release is published.
 
-All three endpoints answer `500` when the database is unreachable: keep what's on the phone.
+These endpoints answer `500` when something is wrong on the server: keep what's on the phone.
 
 ### `GET /api/packs`
 
@@ -586,6 +597,9 @@ All three endpoints answer `500` when the database is unreachable: keep what's o
 - `bg` and `loop` can be `null`. They replace the `bg` / `loop` flags of `index.json`: no `bg` means
   `uHasBg = 0`. Wallpapers added in the admin dashboard start without a `bg`.
 - `version` changes when a pack is added, edited, reordered, hidden or deleted.
+- `minAppVersionCode` (an integer next to `title`) is only there on packs that need a feature older apps don't
+  have. Above `BuildConfig.VERSION_CODE`: don't show the pack. Missing: every app can show it. After an app update,
+  check again even if `/api/packs` answers `304`. The `pack` of `/api/unlock` can have it too.
 - **Use the file URLs exactly as given.** Without `?tr=orig-true` ImageKit re-compresses the depth map
   and the parallax breaks.
 - **ETag:** save the response's `ETag` and send it back as `If-None-Match`. `304` (no body) means
@@ -617,6 +631,48 @@ wins. The packs in `assets/` are the offline fallback, so keep them in the APK. 
 server no longer lists should be hidden from the picker too, once a sync has succeeded.
 
 Decode images as in section 4, at full size (no density scaling, no `inSampleSize` on the depth map).
+
+### `GET /api/shader`
+
+```json
+{
+  "version": "9f2c1ab7e4012d38",
+  "shaderUrl": "https://auradepth.me/shaders/parallax.frag",
+  "sha256": "64 lowercase hex digits",
+  "minAppVersionCode": 8,
+  "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
+  "animatedKeys": ["glow", "fog", "rain", "..."],
+  "uniforms": {
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea"],
+    "areaCenter": ["spinArea", "clockArea"],
+    "points": ["flareAt"],
+    "anglesDeg": ["spinAngle"]
+  }
+}
+```
+
+- `version` is the `shaderVersion` of `/api/sync-state`, and the `ETag` (`If-None-Match` gives `304`).
+- `sha256` is of the file's bytes at `shaderUrl`: hash the bytes, not a re-encoded string. No match (possible for a
+  moment while the website is being updated): drop the download and try again at the next sync.
+- `minAppVersionCode` above `BuildConfig.VERSION_CODE`: keep the shader you have.
+- `defaults`: for numeric keys missing from a config. A key not listed defaults to 0 (so `spring` isn't listed).
+- `animatedKeys`: keep drawing while one of these is above 0 (section 8).
+- `uniforms`: keys to convert before setting them, all from a top-left to a bottom-left origin:
+
+  | List | Config value | Uniform |
+  |---|---|---|
+  | `areaBounds` | `[x0, y0, x1, y1]` | `vec4(x0, 1 − y1, x1, 1 − y0)` |
+  | `areaCenter` | `[x0, y0, x1, y1]` | `vec4((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` |
+  | `points` | `[x, y]` | `vec2(x, 1 − y)` |
+  | `anglesDeg` | degrees | `−angle · π / 180` |
+
+  Any other number `foo` goes to the float `uFoo` as it is. Skip keys whose uniform doesn't exist (location −1).
+- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`,
+  `uOffset`, `uCover`, `uFocus`, `uFit`, `uSubject`, `uUnlock`, `uTime` and `uStress`: these names stay. **Also
+  `uFireworks`**: use `fireworksNow(config, localTime)` (section 7), not the plain `fireworks` number, or
+  the midnight show never plays.
+- Use a downloaded shader only once its SHA-256 matches and it compiles and links. Otherwise go back to the last
+  one that worked, or the bundled one.
 
 ### `GET /api/app-update`
 
@@ -674,6 +730,8 @@ Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `v
 - [ ] A hidden wallpaper disappears from the picker; if it's the active one, it keeps running
 - [ ] Airplane mode: bundled and downloaded wallpapers work, on a fresh install too
 - [ ] Connection cut in the middle of a sync: no broken pack, and the next sync completes it
+- [ ] A changed shader on the website reaches the app without a new APK; a wrong SHA-256 or a shader that doesn't compile leaves the old one running
+- [ ] A pack with a `minAppVersionCode` above the app's isn't shown
 - [ ] Higher `versionCode` in `/admin`: dialog and one notification. Same or `null`: nothing
 - [ ] The new APK installs over the old one and keeps the downloaded packs
 

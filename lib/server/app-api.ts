@@ -2,9 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { originalUrl, type PublicSiteData, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 
-/** What the public endpoints of the Android app share: /api/sync-state, /api/packs, /api/app-update, /api/unlock. */
+/** What the public endpoints of the Android app share: /api/sync-state, /api/packs, /api/shader, /api/app-update, /api/unlock. */
 
-const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+export const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
 /** A wallpaper as the app gets it. Files are the exact uploads (originalUrl): a re-encoded depth map breaks the parallax. */
 export const toPack = (w: SiteWallpaper) => ({
@@ -14,6 +14,8 @@ export const toPack = (w: SiteWallpaper) => ({
   width: w.width,
   height: w.height,
   updatedAt: w.updatedAt,
+  // Left out when null, so the packsVersion of a list without any stays what it was.
+  ...(w.minAppVersionCode != null && { minAppVersionCode: w.minAppVersionCode }),
   files: {
     image: originalUrl(w.imageUrl),
     depth: originalUrl(w.depthUrl),

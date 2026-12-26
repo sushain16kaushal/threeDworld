@@ -1,0 +1,2 @@
+# Same bytes on every machine: the Android app checks this file's SHA-256 (/api/shader).
+*.frag text eol=lf

@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (commit `9a9e8e1` plus uncommitted changes, 2026-12-24). The web repo is the source of truth; you don't have it, so in this package:
+> (files: commit `9a9e8e1` plus uncommitted changes, 2026-12-24; text below: 2026-12-26). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.
@@ -32,6 +32,23 @@ is the source of truth: when this file and the web code disagree, the web code w
 same pack, `config.json` and screen shape.
 
 ---
+
+## New (26 December 2026): shader updates without a new APK
+
+`GET /api/shader` gives the app the current `parallax.frag`, so a new effect that is only shader code reaches
+installed apps like a wallpaper does. What to build: **`GET /api/shader`** in section 11, plus hiding packs
+whose `minAppVersionCode` is above the app's own version. The bundled shader stays in the APK as the fallback.
+
+## New (25 December 2026): unlock codes for custom wallpapers
+
+The website now sells wallpapers made for one customer. The customer gets a code on WhatsApp and types
+it into the app, which downloads a wallpaper nobody else can see. What to build: **section 12**. Two
+parts are easy to miss:
+
+- **The normal sync must never delete an unlocked wallpaper** (it is never listed in `/api/packs`).
+- **The code is checked by the website, not by the app.** Don't put codes in the APK or in your own tables.
+
+Rendering doesn't change: an unlocked wallpaper is a normal pack.
 
 ## Start here (24 December 2026): winter pack, touch, clock
 
@@ -108,7 +125,7 @@ The live website's database already has these configs and every `bg.webp` (uploa
 
 1. **Never edit `parallax.frag`.** Use it byte for byte. If something looks wrong, the bug is in
    the Kotlin side (uniforms, textures, motion). If the shader really needs a change, it's made in
-   the web repo first and copied over.
+   the web repo first and copied over, or downloaded from `/api/shader` (section 11).
 2. **Port the maths, don't redesign it.** Constants, formulas and their order are below. Use the
    same values even where a different one seems nicer. Tuning happens in `config.json`.
 3. **Missing config keys fall back to the defaults** (section 3). Older packs don't have every key.
@@ -155,8 +172,8 @@ Run it again (or ask again) after every web update to the shader, packs or this 
 **Keep them in sync automatically.** Copying by hand makes the two apps drift apart. Either:
 - add the web repo as a git submodule and have a Gradle task copy the shader and packs into
   `assets/` before each build, or
-- download packs at runtime from the website's `/api/packs` (section 11). The shader still has to be
-  copied into the APK.
+- download packs at runtime from the website's `/api/packs` (section 11). The shader is still
+  copied into the APK as the fallback; newer versions of it come from `/api/shader`.
 
 Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for screen density.
 
@@ -536,7 +553,7 @@ Winter pack (compare with `reference/frames/winter-*`):
 
 ## 11. Content sync and app updates (website API)
 
-New wallpapers and new APKs reach installed apps through three public endpoints on the website. No
+New wallpapers and new APKs reach installed apps through four public endpoints on the website. No
 key or login: **the app needs only the website's address**, `https://auradepth.me`.
 Don't put Supabase or ImageKit keys in the APK; the database refuses the public key anyway.
 
@@ -544,9 +561,11 @@ Don't put Supabase or ImageKit keys in the APK; the database refuses the public 
 |---|---|
 | `GET /api/sync-state` | Did anything change? Ask this first |
 | `GET /api/packs` | All published wallpapers: new, changed and removed ones, without a new APK |
+| `GET /api/shader` | The current `parallax.frag` and how to set its uniforms, without a new APK |
 | `GET /api/app-update` | The latest APK: update dialog and notification |
 
-A shader or Kotlin change still needs a new APK. Wallpapers, titles, categories and config don't.
+A Kotlin change still needs a new APK, and so does a shader that needs something new from the app (touch, the clock,
+a texture, a video). Wallpapers, titles, categories, config and effects that are only shader code don't.
 The class names below are suggestions; fit them to the app.
 
 ### `GET /api/sync-state`
@@ -554,6 +573,7 @@ The class names below are suggestions; fit them to the app.
 ```json
 {
   "packsVersion": "bedbe785eb088ec6",
+  "shaderVersion": "9f2c1ab7e4012d38",
   "appVersionCode": 6,
   "notBefore": "2026-12-23T10:35:00.000Z"
 }
@@ -562,10 +582,12 @@ The class names below are suggestions; fit them to the app.
 - Send the saved `ETag` as `If-None-Match`. `304` (no body) means nothing changed: stop there.
 - `packsVersion` differs from the last synced one: fetch `/api/packs` (its `version` is the same
   string). It is an opaque string, not a date: compare it only for equality.
+- `shaderVersion` differs from the last one handled: fetch `/api/shader`. Also an opaque string. `null` or missing:
+  keep the shader you have.
 - `appVersionCode` is higher than `BuildConfig.VERSION_CODE`: fetch `/api/app-update`. It and
   `notBefore` are `null` while no release is published.
 
-All three endpoints answer `500` when the database is unreachable: keep what's on the phone.
+These endpoints answer `500` when something is wrong on the server: keep what's on the phone.
 
 ### `GET /api/packs`
 
@@ -599,6 +621,9 @@ All three endpoints answer `500` when the database is unreachable: keep what's o
 - `bg` and `loop` can be `null`. They replace the `bg` / `loop` flags of `index.json`: no `bg` means
   `uHasBg = 0`. Wallpapers added in the admin dashboard start without a `bg`.
 - `version` changes when a pack is added, edited, reordered, hidden or deleted.
+- `minAppVersionCode` (an integer next to `title`) is only there on packs that need a feature older apps don't
+  have. Above `BuildConfig.VERSION_CODE`: don't show the pack. Missing: every app can show it. After an app update,
+  check again even if `/api/packs` answers `304`. The `pack` of `/api/unlock` can have it too.
 - **Use the file URLs exactly as given.** Without `?tr=orig-true` ImageKit re-compresses the depth map
   and the parallax breaks.
 - **ETag:** save the response's `ETag` and send it back as `If-None-Match`. `304` (no body) means
@@ -618,8 +643,9 @@ Run it in the background on app start and from the worker below. Never block the
 3. Download to a temporary file, check it (HTTP 200, full length, image decodes), then rename it into
    place. Update a pack's manifest entry only once all its files are there, so a pack never mixes old
    and new files.
-4. Packs that came from the server and are no longer listed: remove them, **except the one set as the
-   wallpaper now** (keep it until the user picks another). An empty `packs` list is an error, not
+4. Packs that came from **this endpoint** and are no longer listed: remove them, **except the one set as the
+   wallpaper now** (keep it until the user picks another), and **never a pack from an unlock code**
+   (section 12): those are never listed here. An empty `packs` list is an error, not
    "delete everything".
 5. Tell the picker to refresh. If the active pack changed, reload it on the GL thread (section 7).
 
@@ -629,6 +655,48 @@ wins. The packs in `assets/` are the offline fallback, so keep them in the APK. 
 server no longer lists should be hidden from the picker too, once a sync has succeeded.
 
 Decode images as in section 4, at full size (no density scaling, no `inSampleSize` on the depth map).
+
+### `GET /api/shader`
+
+```json
+{
+  "version": "9f2c1ab7e4012d38",
+  "shaderUrl": "https://auradepth.me/shaders/parallax.frag",
+  "sha256": "64 lowercase hex digits",
+  "minAppVersionCode": 8,
+  "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
+  "animatedKeys": ["glow", "fog", "rain", "..."],
+  "uniforms": {
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea"],
+    "areaCenter": ["spinArea", "clockArea"],
+    "points": ["flareAt"],
+    "anglesDeg": ["spinAngle"]
+  }
+}
+```
+
+- `version` is the `shaderVersion` of `/api/sync-state`, and the `ETag` (`If-None-Match` gives `304`).
+- `sha256` is of the file's bytes at `shaderUrl`: hash the bytes, not a re-encoded string. No match (possible for a
+  moment while the website is being updated): drop the download and try again at the next sync.
+- `minAppVersionCode` above `BuildConfig.VERSION_CODE`: keep the shader you have.
+- `defaults`: for numeric keys missing from a config. A key not listed defaults to 0 (so `spring` isn't listed).
+- `animatedKeys`: keep drawing while one of these is above 0 (section 8).
+- `uniforms`: keys to convert before setting them, all from a top-left to a bottom-left origin:
+
+  | List | Config value | Uniform |
+  |---|---|---|
+  | `areaBounds` | `[x0, y0, x1, y1]` | `vec4(x0, 1 − y1, x1, 1 − y0)` |
+  | `areaCenter` | `[x0, y0, x1, y1]` | `vec4((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` |
+  | `points` | `[x, y]` | `vec2(x, 1 − y)` |
+  | `anglesDeg` | degrees | `−angle · π / 180` |
+
+  Any other number `foo` goes to the float `uFoo` as it is. Skip keys whose uniform doesn't exist (location −1).
+- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`,
+  `uOffset`, `uCover`, `uFocus`, `uFit`, `uSubject`, `uUnlock`, `uTime` and `uStress`: these names stay. **Also
+  `uFireworks`**: use `fireworksNow(config, localTime)` (section 7), not the plain `fireworks` number, or
+  the midnight show never plays.
+- Use a downloaded shader only once its SHA-256 matches and it compiles and links. Otherwise go back to the last
+  one that worked, or the bundled one.
 
 ### `GET /api/app-update`
 
@@ -686,5 +754,101 @@ Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `v
 - [ ] A hidden wallpaper disappears from the picker; if it's the active one, it keeps running
 - [ ] Airplane mode: bundled and downloaded wallpapers work, on a fresh install too
 - [ ] Connection cut in the middle of a sync: no broken pack, and the next sync completes it
+- [ ] A changed shader on the website reaches the app without a new APK; a wrong SHA-256 or a shader that doesn't compile leaves the old one running
+- [ ] A pack with a `minAppVersionCode` above the app's isn't shown
 - [ ] Higher `versionCode` in `/admin`: dialog and one notification. Same or `null`: nothing
 - [ ] The new APK installs over the old one and keeps the downloaded packs
+
+---
+
+## 12. Unlock codes (custom wallpapers)
+
+A customer pays for a wallpaper made only for them and gets a code such as `AURA-7K2P-9XQM`. The app
+sends it to the website and gets the wallpaper back.
+
+### `POST /api/unlock`
+
+No key or login. Same address as the other endpoints. Send JSON with `Content-Type: application/json`:
+
+```json
+{ "code": "aura 7k2p 9xqm", "deviceId": "9774d56d682e549c" }
+```
+
+- **`code`**: what the user typed, as it is. The server ignores case, spaces and dashes, works without
+  the `AURA`, and reads `O` as `0` and `I` or `L` as `1`. Don't check the format in the app.
+- **`deviceId`**: 8 to 200 characters, **the same every time on the same phone, also after a reinstall**.
+  Use `Settings.Secure.ANDROID_ID`. A random id made at install would use up one of the customer's phones
+  on each reinstall. The server stores only a hash of it.
+
+`200`:
+
+```json
+{
+  "code": "AURA-7K2P-9XQM",
+  "pack": {
+    "id": "custom-3f9a1c07be52",
+    "title": "Bruno in the sunflowers",
+    "category": "custom",
+    "width": 1024,
+    "height": 2048,
+    "updatedAt": "2026-12-25T09:12:44.120Z",
+    "files": { "image": "https://...", "depth": "https://...", "thumb": "https://...", "bg": null, "loop": null },
+    "config": { "movement": 0.07, "...": "every key of section 3" }
+  }
+}
+```
+
+`pack` has exactly the shape of one entry of `/api/packs`, so the same parser and downloader work (the
+file URLs as given, a temporary file first, then rename). Save the returned `code`: it is the tidy form.
+
+Any other status has `{ "reason": "...", "error": "..." }`. Act on `reason`. `error` is an English
+sentence that may be shown as it is.
+
+| Status | `reason` | What the app does |
+|---|---|---|
+| 400 | `bad_request` | Bug in the request (no code, or a missing or short `deviceId`) |
+| 404 | `invalid_code` | Show "This code isn't right", keep the typed text |
+| 403 | `device_limit` | The code is on as many phones as it allows. Show the message |
+| 410 | `revoked` | The code was turned off. Show the message |
+| 429 | `rate_limited` | Too many wrong codes from this network. Try again in an hour |
+| 500 | `unavailable` | Try again later |
+
+### In the app
+
+1. **Redeem code** screen, easy to find from the picker: one text field and one button. The website and
+   the WhatsApp message to the customer both say "tap Redeem code", so use that name. While it loads,
+   disable the button. No network: say so, and keep the code in the field.
+2. On `200`: download the files to `filesDir/wallpapers/<id>/`, then show the live preview with the
+   button to set it as the wallpaper.
+3. **Manifest:** mark the pack as `"source": "code"` and save its `code`. The sync of section 11 skips these packs
+   completely: it never removes, hides or changes them. Do the same in any clean-up of old files.
+4. **Picker:** show them in their own group, **My wallpapers**, before the public categories. Leave out
+   the group when it is empty. They never count as "new wallpapers" in notifications.
+5. **Refresh:** we may improve a wallpaper after delivery. In the 12-hour worker (section 11), send each saved code
+   again. If `updatedAt` changed, update the pack as in step 2 of the sync. Asking again from the same phone
+   doesn't use up another place.
+6. **A failed refresh never removes anything**, whatever the `reason`: the customer has paid for it. It works
+   offline for good once downloaded.
+7. **Reinstall or new phone:** the user types the code again. The same phone always works. A new phone
+   takes another place (2 by default). When none is left, we free them in the dashboard.
+8. Never write the code or `deviceId` to logs or analytics.
+
+### Trying it
+
+Ask the web side for a test code (`/admin` → **Private**). From a computer:
+
+```bash
+curl -X POST https://auradepth.me/api/unlock -H "Content-Type: application/json" \
+  -d '{"code":"AURA-XXXX-XXXX","deviceId":"test-device-1"}'
+```
+
+### Done when
+
+- [ ] A right code, typed in lower case with spaces, downloads the wallpaper and sets it, with correct parallax
+- [ ] It isn't in the public collection, on this or any other phone
+- [ ] **After the normal sync (also one where `/api/packs` changed) and an app restart it is still there**
+- [ ] Wrong code, turned-off code, full code and airplane mode each show their own message
+- [ ] Uninstall, reinstall, same code: works, and the dashboard still counts one phone
+- [ ] Downloaded, then airplane mode and a restart of the phone: the wallpaper still runs
+- [ ] A tuning change in `/admin` reaches the phone with the 12-hour worker
+- [ ] The app update over an older version keeps the unlocked wallpapers

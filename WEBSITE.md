@@ -33,11 +33,19 @@ admin dashboard (`/admin`).
   `<domain>/sitemap.xml` in Google Search Console.
 
 - **Android app API** (public, read-only; contract in section 11 of
-  [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)): `/api/sync-state`, `/api/packs`, `/api/app-update`, and
+  [ANDROID_HANDOFF.md](ANDROID_HANDOFF.md)): `/api/sync-state`, `/api/packs`, `/api/shader`, `/api/app-update`, and
   `POST /api/unlock` (section 12).
   An APK release goes live from **APK & site** only when it is complete (link, version name and code,
   SHA-256), hosted on the app's GitHub releases or this site, and downloadable. `npm test` covers it.
   "This site" is `NEXT_PUBLIC_SITE_URL`, else Vercel's production domain.
+
+- **Shader updates to installed apps**: deploying a changed `public/shaders/parallax.frag` sends it to every app
+  that supports `/api/shader`, so try it on a real phone first. For a new effect, add its key to `DEFAULT_CONFIG`
+  (`lib/motion.ts`) and, if it animates or has an area, point or angle, to the lists in `lib/server/shader.ts`; `npm test`
+  fails if a uniform is missing. If the shader needs new app code (touch, a texture), raise
+  `SHADER_MIN_APP_VERSION_CODE` there.
+- **Min app code** (dashboard > Wallpapers): apps with a lower version code hide that wallpaper. Leave it empty
+  unless the wallpaper needs new app code. It needs `supabase/migrations/0007_pack_min_app_version.sql` (`npm run db:migrate`).
 
 ## Setup
 
