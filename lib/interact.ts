@@ -1,6 +1,8 @@
 /**
  * Touch and clock effects: frost that a finger wipes off (`frost`), fireworks that go off where
  * you tap (`fireworks`), and the clock hands and midnight show (`clock`, `midnight`).
+ * Three more share one finger, told apart by what it does: a swipe clears the mist (`mist`), a tap
+ * calls a drone (`drone`), and holding still overcharges the city until it blacks out (`overcharge`).
  *
  * Like lib/motion.ts, this file has no web or three.js dependencies: the Android app ports it.
  * Points are in image UV with v running up ((0,0) = bottom-left), like the shader's.
@@ -30,11 +32,38 @@ const MAX_SIZE = 2;
 /** Depths the touches land on. Must match the shader. */
 export const FROST_DEPTH = 0.65;
 export const FIREWORK_DEPTH = 0.02;
+export const MIST_DEPTH = 0.12;
+export const DRONE_DEPTH = 0.3;
+
+/** A finger that moves further than this (in screen widths) is swiping, not tapping or holding. */
+const SWIPE_SLOP = 0.03;
+/** Still down after this long: it's a hold, not a tap. */
+export const HOLD_MS = 350;
+/** From there the overcharge takes this long to fill. */
+export const OVERCHARGE_MS = 2000;
+/** Let go above this: the lights go out. Below, the surge just fades. */
+export const BLACKOUT_FROM = 0.5;
+/** From the blackout until the last light is back. */
+export const OUTAGE_SECONDS = 4.5;
+const SURGE_FADE_SECONDS = 0.6;
+
+/** The drone's visit: flies in, sweeps its light, flies off. */
+export const DRONE_IN = 1.5;
+export const DRONE_STAY = 4;
+export const DRONE_OUT = 1.6;
 
 type Point = { x: number; y: number };
 /** x, y in image UV (v up); age as uBursts wants it (< 0 = charging); size 0 = unused. */
 export type Burst = { x: number; y: number; age: number; size: number };
 
+/** What uDrone wants: x, y in image UV (v up), its searchlight 0..1, how far it banks (radians). */
+export type Drone = { x: number; y: number; light: number; bank: number };
+
+/** Finds the image point at a depth under the finger (touchToImage). */
+type PointAt = (depth: number) => Point;
+type Gesture = { kind: "undecided" | "swipe" | "hold" | "none"; from: Point; at: PointAt; since: number; config: WallpaperConfig };
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -59,11 +88,64 @@ export class TouchEffects {
   readonly wipe = new Uint8Array(WIPE_W * WIPE_H);
   readonly bursts: Burst[] = Array.from({ length: MAX_BURSTS }, () => ({ x: 0, y: 0, age: 0, size: 0 }));
 
+  /** The drone in the air, or null. */
+  drone: Drone | null = null;
+  /** For uPower: `charge` 0..1 while held, `outage` 1 = just blacked out, falling to 0 = all lights back. */
+  readonly power = { charge: 0, outage: 0 };
+
+  private gesture: Gesture | null = null;
+  private flight: { from: Point; to: Point; exit: Point; age: number } | null = null;
   private level = new Float32Array(WIPE_W * WIPE_H);
   private wiped = false;
   private lastWipe: Point | null = null;
   private charge: { at: Point; since: number; slot: number } | null = null;
   private next = 0;
+
+  /**
+   * Finger down. `s`: where on the screen, both axes in screen widths. `at`: the image point under it
+   * at a depth. Then `move` with the same, and `up` or `cancel`.
+   */
+  down(s: Point, at: PointAt, config: WallpaperConfig, now: number) {
+    if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
+    if (config.fireworks > 0) this.startCharge(at(FIREWORK_DEPTH), now);
+    if (config.mist > 0 || config.drone > 0 || config.overcharge > 0)
+      this.gesture = { kind: "undecided", from: s, at, since: now, config };
+  }
+
+  move(s: Point, at: PointAt, config: WallpaperConfig) {
+    if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
+    if (config.fireworks > 0) this.moveCharge(at(FIREWORK_DEPTH));
+    const g = this.gesture;
+    if (!g) return;
+    if (g.kind === "undecided" && Math.hypot(s.x - g.from.x, s.y - g.from.y) > SWIPE_SLOP) {
+      g.kind = config.mist > 0 ? "swipe" : "none";
+      if (g.kind === "swipe") this.wipeTo(g.at(MIST_DEPTH)); // from where the finger came down
+    }
+    if (g.kind === "swipe") this.wipeTo(at(MIST_DEPTH));
+  }
+
+  up(now: number) {
+    this.endWipe();
+    this.releaseCharge(now);
+    const g = this.gesture;
+    this.gesture = null;
+    if (g?.kind === "undecided" && g.config.drone > 0 && now - g.since < HOLD_MS) this.callDrone(g.at(DRONE_DEPTH));
+    if (g?.kind === "hold" && this.power.charge >= BLACKOUT_FROM * g.config.overcharge) {
+      this.power.charge = 0;
+      this.power.outage = 1;
+    }
+  }
+
+  /** Sends the drone to `p`; one already in the air turns there. */
+  callDrone(p: Point) {
+    const side = p.x < 0.5 ? 1 : -1; // comes from the far side and leaves past `p`
+    this.flight = {
+      from: this.drone ? { x: this.drone.x, y: this.drone.y } : { x: 0.5 + side * 0.7, y: p.y + 0.08 },
+      to: p,
+      exit: { x: 0.5 - side * 0.7, y: p.y + 0.12 },
+      age: 0,
+    };
+  }
 
   /** Finger (or mouse button) on the glass at `p`: wipes from the last point to here. */
   wipeTo(p: Point) {
@@ -103,10 +185,13 @@ export class TouchEffects {
     if (this.charge) this.bursts[this.charge.slot].size = 0;
     this.charge = null;
     this.lastWipe = null;
+    this.gesture = null; // an overcharge fades without a blackout
   }
 
   /** Once per frame. Returns true when `wipe` changed and has to be uploaded again. */
   update(dt: number, now: number): boolean {
+    this.updatePower(dt, now);
+    this.updateDrone(dt);
     this.bursts.forEach((b, i) => {
       if (this.charge?.slot === i) {
         const held = clamp((now - this.charge.since) / CHARGE_MS, 0, 1);
@@ -130,6 +215,46 @@ export class TouchEffects {
     }
     this.wiped = any;
     return true;
+  }
+
+  private updatePower(dt: number, now: number) {
+    const g = this.gesture;
+    const p = this.power;
+    if (g?.kind === "undecided" && g.config.overcharge > 0 && now - g.since >= HOLD_MS) g.kind = "hold";
+    if (g?.kind === "hold") {
+      p.outage = 0; // a new hold brings the power straight back
+      p.charge = clamp((now - g.since - HOLD_MS) / OVERCHARGE_MS, 0, 1) * g.config.overcharge;
+    } else {
+      p.charge = Math.max(0, p.charge - dt / SURGE_FADE_SECONDS);
+      p.outage = Math.max(0, p.outage - dt / OUTAGE_SECONDS);
+    }
+  }
+
+  private updateDrone(dt: number) {
+    const f = this.flight;
+    if (!f) return;
+    f.age += dt;
+    const leaving = f.age - DRONE_IN - DRONE_STAY;
+    if (leaving >= DRONE_OUT) {
+      this.flight = null;
+      this.drone = null;
+      return;
+    }
+    // Eases in to the target, hovers with a little bob, then speeds off.
+    const tIn = clamp(f.age / DRONE_IN, 0, 1);
+    const tOut = clamp(leaving / DRONE_OUT, 0, 1);
+    const a = 1 - (1 - tIn) ** 3;
+    const b = tOut * tOut;
+    const x = f.from.x + (f.to.x - f.from.x) * a + (f.exit.x - f.to.x) * b;
+    const y = f.from.y + (f.to.y - f.from.y) * a + (f.exit.y - f.to.y) * b;
+    // Leans into its speed (UV/s), so it rights itself as it stops.
+    const speed = ((f.to.x - f.from.x) * 3 * (1 - tIn) ** 2) / DRONE_IN + ((f.exit.x - f.to.x) * 2 * tOut) / DRONE_OUT;
+    this.drone = {
+      x: x + 0.006 * Math.sin(f.age * 1.9) * a,
+      y: y + 0.004 * Math.sin(f.age * 2.7) * a,
+      light: smooth(clamp((f.age - DRONE_IN * 0.8) / 0.5, 0, 1)) * (1 - smooth(clamp((leaving + 0.4) / 0.4, 0, 1))),
+      bank: clamp(-speed * 0.4, -0.45, 0.45),
+    };
   }
 
   private stamp(x: number, y: number) {

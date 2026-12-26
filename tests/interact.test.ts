@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  CHARGE_MS, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
+  CHARGE_MS, DRONE_DEPTH, DRONE_IN, DRONE_OUT, DRONE_STAY, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, HOLD_MS,
+  MIST_DEPTH, OUTAGE_SECONDS, OVERCHARGE_MS, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
   clockHands, fireworksNow, touchToImage,
 } from "@/lib/interact";
 import { DEFAULT_CONFIG } from "@/lib/motion";
@@ -67,6 +68,79 @@ describe("fireworks", () => {
   });
 });
 
+describe("one finger: swipe, tap or hold", () => {
+  const c = { ...DEFAULT_CONFIG, mist: 1, drone: 1, overcharge: 1 };
+  const p = (x: number, y = 0.5) => [{ x, y }, () => ({ x, y })] as const;
+  const wiped = (t: TouchEffects) => t.wipe.some((v) => v > 0);
+
+  it("a tap calls the drone, which arrives, lights up and leaves", () => {
+    const t = new TouchEffects();
+    t.down(...p(0.3), c, 0);
+    t.move(...p(0.31), c); // a finger is never quite still
+    t.up(HOLD_MS - 50);
+    let now = 300;
+    const run = (s: number) => {
+      for (let i = 0; i < s * 50; i++) t.update(0.02, (now += 20));
+    };
+    run(DRONE_IN + 1);
+    expect(t.drone!.x).toBeCloseTo(0.3, 1);
+    expect(t.drone!.light).toBeCloseTo(1);
+    expect(Math.abs(t.drone!.bank)).toBeLessThan(0.01);
+    run(DRONE_STAY + DRONE_OUT);
+    expect(t.drone).toBeNull();
+    expect(wiped(t)).toBe(false);
+    expect(t.power).toEqual({ charge: 0, outage: 0 });
+  });
+
+  it("a swipe clears the mist from where it began, and does nothing else", () => {
+    const t = new TouchEffects();
+    t.down(...p(0.2), c, 0);
+    t.move(...p(0.8), c);
+    t.update(0.01, HOLD_MS * 4);
+    t.up(HOLD_MS * 4);
+    t.update(0.01, HOLD_MS * 4 + 10);
+    for (const x of [0.2, 0.5, 0.8]) expect(at(t, x, 0.5)).toBeGreaterThan(240);
+    expect(t.drone).toBeNull();
+    expect(t.power).toEqual({ charge: 0, outage: 0 });
+  });
+
+  it("a hold overcharges; letting go blacks out, then the power returns", () => {
+    const t = new TouchEffects();
+    t.down(...p(0.5), c, 0);
+    t.update(0.02, HOLD_MS + OVERCHARGE_MS / 2);
+    expect(t.power.charge).toBeCloseTo(0.5);
+    t.update(0.02, HOLD_MS + OVERCHARGE_MS);
+    t.move(...p(0.9), c); // moving now doesn't wipe
+    t.up(HOLD_MS + OVERCHARGE_MS);
+    expect(t.power).toEqual({ charge: 0, outage: 1 });
+    t.update(OUTAGE_SECONDS + 0.1, 9000);
+    expect(t.power.outage).toBe(0);
+    expect(t.drone).toBeNull();
+    expect(wiped(t)).toBe(false);
+  });
+
+  it("a short hold or a cancelled one fades without a blackout", () => {
+    for (const end of ["up", "cancel"] as const) {
+      const t = new TouchEffects();
+      const ms = HOLD_MS + OVERCHARGE_MS * (end === "up" ? 0.3 : 1);
+      t.down(...p(0.5), c, 0);
+      t.update(0.02, ms);
+      t[end](ms);
+      expect(t.power.outage).toBe(0);
+      t.update(1, ms + 1000);
+      expect(t.power.charge).toBe(0);
+    }
+  });
+
+  it("does nothing where they're off", () => {
+    const t = new TouchEffects();
+    t.down(...p(0.5), DEFAULT_CONFIG, 0);
+    t.up(50);
+    t.update(0.02, 100);
+    expect(t.drone).toBeNull();
+  });
+});
+
 it("clock hands: 3:30 and 15:30 are the same, the hour hand is between hours", () => {
   expect(clockHands(new Date(2026, 0, 1, 15, 30, 15))).toEqual(clockHands(new Date(2026, 0, 1, 3, 30, 15)));
   expect(clockHands(new Date(2026, 0, 1, 3, 30, 0))).toEqual([3.5 / 12, 0.5, 0]);
@@ -87,6 +161,8 @@ it("shader constants match", () => {
   const value = (name: string) => Number(frag.match(new RegExp(`const float ${name} = ([\\d.]+);`))?.[1]);
   expect(value("FROST_DEPTH")).toBe(FROST_DEPTH);
   expect(value("FW_DEPTH")).toBe(FIREWORK_DEPTH);
+  expect(value("MIST_DEPTH")).toBe(MIST_DEPTH);
+  expect(value("DRONE_DEPTH")).toBe(DRONE_DEPTH);
   expect(value("FW_RISE")).toBe(FW_RISE);
   expect(value("FW_LIFE")).toBe(FW_LIFE);
 });

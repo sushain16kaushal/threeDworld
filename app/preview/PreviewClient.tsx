@@ -79,6 +79,11 @@ const toExportJson = (c: WallpaperConfig) =>
       midnight: +c.midnight.toFixed(2),
       clock: +c.clock.toFixed(2),
       clockArea: c.clockArea.map((v) => +v.toFixed(3)),
+      mist: +c.mist.toFixed(2),
+      mistArea: c.mistArea.map((v) => +v.toFixed(3)),
+      drone: +c.drone.toFixed(2),
+      overcharge: +c.overcharge.toFixed(2),
+      powerArea: c.powerArea.map((v) => +v.toFixed(3)),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -156,6 +161,9 @@ type EffectKey =
   | "fireworks"
   | "midnight"
   | "clock"
+  | "mist"
+  | "drone"
+  | "overcharge"
   | "fireflies"
   | "stars";
 
@@ -180,13 +188,14 @@ const ANIMATED: EffectKey[] = [
   "snow",
   "fireworks",
   "midnight",
+  "mist",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "flareAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "flareAt";
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -199,6 +208,8 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   },
   frostArea: { effect: "frost", button: "Draw frost", hint: "Drag a box over the window glass. The frame and what stands in front of it stay clear." },
   clockArea: { effect: "clock", button: "Draw clock", hint: "Drag a box around the round clock face." },
+  mistArea: { effect: "mist", button: "Draw mist", hint: "Drag a box over the city the mist rolls over. Near objects stay in front of it." },
+  powerArea: { effect: "overcharge", button: "Draw power", hint: "Drag a box over everything with lights. Leave the sky and the moon out." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -228,6 +239,9 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "fireworks", label: "Fireworks", help: "Fireworks in the far sky, behind everything. Tap the wallpaper to set one off, hold for a bigger one" },
   { key: "midnight", label: "Midnight show", help: "Fireworks for the first 5 minutes after midnight" },
   { key: "clock", label: "Clock", help: "Hands with the real time on a blank clock face (Draw clock)" },
+  { key: "mist", label: "Mist", help: "Mist rolls over the city (Draw mist). Swipe over the wallpaper to clear it; it closes again" },
+  { key: "drone", label: "Drone", help: "Tap the wallpaper to call a drone that sweeps its searchlight. Higher = stronger light" },
+  { key: "overcharge", label: "Overcharge", help: "Hold still on the wallpaper: the lights (Draw power) surge. Let go: a blackout, then they come back" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
@@ -1040,7 +1054,7 @@ function CropMap(props: {
     };
   };
   const { mode } = props;
-  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea";
+  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea" || mode === "mistArea" || mode === "powerArea";
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = uvAt(e);

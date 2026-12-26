@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (files: commit `9a9e8e1` plus uncommitted changes, 2026-12-24; text below: 2026-12-26). The web repo is the source of truth; you don't have it, so in this package:
+> (commit `be52961` plus uncommitted changes, 2026-12-26). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.
@@ -32,6 +32,32 @@ is the source of truth: when this file and the web code disagree, the web code w
 same pack, `config.json` and screen shape.
 
 ---
+
+## New (27 December 2026): swipe, tap and hold (`cybercity-overlook`)
+
+**Needs a new APK, versionCode 9 or higher.** `/api/shader` now has `minAppVersionCode` 9: older apps keep the
+shader they have, and show `cybercity-overlook` as before, without these. What to build:
+
+1. Port the new parts of `lib/interact.ts`: `down`, `move`, `up` and `cancel` replace the separate frost and
+   fireworks calls from `onTouchEvent` (they still do both). One finger does three things: a **swipe** clears the
+   mist, a **tap** calls the drone, **holding** overcharges the city and letting go blacks it out.
+2. Set two new uniforms every frame, after `update(dt, now)`:
+
+   | Uniform | Type | Value |
+   |---|---|---|
+   | `uDrone` | vec4 | `(x, y, light * config.drone, 1 + bank)` of `drone`, or all zeros when it is null |
+   | `uPower` | vec2 | `(power.charge, power.outage)` |
+
+3. From the config: `uMist` = `mist`; `uMistArea` and `uPowerArea` = `mistArea` and `powerArea`, converted like
+   `frostArea`. The mist uses the same `uWipe` texture as the frost. `drone` and `overcharge` have no uniform.
+4. Turn touch events on (`setTouchEventsEnabled(true)`) also when `mist`, `drone` or `overcharge` is above 0. Keep
+   drawing while `mist` is above 0, `drone` isn't null, or `power` isn't zero.
+
+Launchers often take a long press for their own menu and send `ACTION_CANCEL`: call `cancel()`, and the surge fades
+without a blackout. **Tell us on which phones the hold doesn't get through.**
+
+Check: a swipe clears the mist right under the finger, also while tilted. A quick tap brings the drone there. Hold
+about 2.5 s: the lights surge, then go out, and come back district by district, the man and the rock last.
 
 ## New (26 December 2026): shader updates without a new APK
 
@@ -193,6 +219,7 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "wind": 0, "windArea": [0.3, 0.3, 0.7, 0.7], "petals": 0,
   "snow": 0, "snowFront": 1, "frost": 0, "frostArea": [0, 0, 1, 1],
   "fireworks": 0, "midnight": 0, "clock": 0, "clockArea": [0.35, 0.45, 0.65, 0.6],
+  "mist": 0, "mistArea": [0, 0.4, 1, 1], "drone": 0, "overcharge": 0, "powerArea": [0, 0.2, 1, 1],
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -667,7 +694,7 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
   "animatedKeys": ["glow", "fog", "rain", "..."],
   "uniforms": {
-    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea"],
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea"],
     "areaCenter": ["spinArea", "clockArea"],
     "points": ["flareAt"],
     "anglesDeg": ["spinAngle"]
@@ -691,7 +718,7 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   | `anglesDeg` | degrees | `−angle · π / 180` |
 
   Any other number `foo` goes to the float `uFoo` as it is. Skip keys whose uniform doesn't exist (location −1).
-- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`,
+- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`, `uDrone`, `uPower`,
   `uOffset`, `uCover`, `uFocus`, `uFit`, `uSubject`, `uUnlock`, `uTime` and `uStress`: these names stay. **Also
   `uFireworks`**: use `fireworksNow(config, localTime)` (section 7), not the plain `fireworks` number, or
   the midnight show never plays.

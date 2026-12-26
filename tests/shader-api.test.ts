@@ -32,7 +32,7 @@ describe("GET /api/shader", () => {
       version: expect.stringMatching(/^[0-9a-f]{16}$/),
       shaderUrl: "https://auradepth.example/shaders/parallax.frag",
       sha256: createHash("sha256").update(source).digest("hex"),
-      minAppVersionCode: 8,
+      minAppVersionCode: 9,
       defaults: {
         movement: 0.07, zoom: 1.09, smoothing: 0.1, vertical: 0.2, sensitivity: 1.5, focusDepth: 0.5,
         sheen: 0.5, glow: 0.4, fog: 0.4, snowFront: 1, unlockZoom: 0.1, focusX: 0.5, focusY: 0.5,
@@ -67,7 +67,7 @@ describe("GET /api/shader", () => {
 describe("parallax.frag", () => {
   /** Set by the app's own code. A new name here needs a new APK: raise SHADER_MIN_APP_VERSION_CODE. */
   const NATIVE = [
-    "uImage", "uDepth", "uBlur", "uBg", "uHasBg", "uWipe", "uBursts", "uClockHands", "uOffset", "uCover",
+    "uImage", "uDepth", "uBlur", "uBg", "uHasBg", "uWipe", "uBursts", "uDrone", "uPower", "uClockHands", "uOffset", "uCover",
     "uFocus", "uFit", "uSubject", "uUnlock", "uTime", "uStress",
   ];
   /** Known not to animate by themselves. Any other number must be in ANIMATED_KEYS. */

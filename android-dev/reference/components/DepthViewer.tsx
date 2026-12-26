@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
-  FIREWORK_DEPTH,
-  FROST_DEPTH,
   MAX_BURSTS,
   TouchEffects,
   WIPE_H,
@@ -239,6 +237,11 @@ export default function DepthViewer({
       uClock: { value: 0 },
       uClockArea: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.05) },
       uClockHands: { value: new THREE.Vector3() },
+      uMist: { value: 0 },
+      uMistArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uDrone: { value: new THREE.Vector4() },
+      uPower: { value: new THREE.Vector2() },
+      uPowerArea: { value: new THREE.Vector4(0, 0, 1, 1) },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -349,6 +352,13 @@ export default function DepthViewer({
       }
       if (touch.update(dt, now)) wipeTexture.needsUpdate = true;
       touch.bursts.forEach((b, i) => uniforms.uBursts.value[i].set(b.x, b.y, b.age, b.size));
+      uniforms.uMist.value = cfg.mist * fx;
+      uniforms.uMistArea.value.set(cfg.mistArea[0], 1 - cfg.mistArea[3], cfg.mistArea[2], 1 - cfg.mistArea[1]);
+      const { drone, power } = touch;
+      if (drone && fx) uniforms.uDrone.value.set(drone.x, drone.y, drone.light * cfg.drone, 1 + drone.bank);
+      else uniforms.uDrone.value.set(0, 0, 0, 0);
+      uniforms.uPower.value.set(power.charge * fx, power.outage * fx);
+      uniforms.uPowerArea.value.set(cfg.powerArea[0], 1 - cfg.powerArea[3], cfg.powerArea[2], 1 - cfg.powerArea[1]);
       offsetRef.current = { x: offset.x, y: offset.y };
       uniforms.uStress.value = stressRef.current ? 1 : 0;
 
@@ -469,31 +479,34 @@ export default function DepthViewer({
     [],
   );
 
-  // ---- Touch: wipe the frost, set off fireworks (finger, or the mouse with its button down) ----
-  const touchPoint = (e: React.PointerEvent<HTMLElement>, depth: number) => {
+  // ---- Touch: frost, fireworks, mist, drone, overcharge (finger, or the mouse with its button down) ----
+  const touchPoint = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const sx = (e.clientX - r.left) / r.width;
     const sy = (e.clientY - r.top) / r.height;
-    return touchToImage(sx, sy, depth, offsetRef.current, r.width / r.height, imageAspect, config);
+    const offset = offsetRef.current; // as it is now, also when a tap is used later
+    return {
+      screen: { x: sx, y: (sy * r.height) / r.width },
+      at: (depth: number) => touchToImage(sx, sy, depth, offset, r.width / r.height, imageAspect, config),
+    };
   };
   const interactions =
-    config.frost > 0 || config.fireworks > 0
+    config.frost > 0 || config.fireworks > 0 || config.mist > 0 || config.drone > 0 || config.overcharge > 0
       ? {
           onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
             if (!e.isPrimary || e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId); // the release arrives even outside
-            if (config.frost > 0) touch.wipeTo(touchPoint(e, FROST_DEPTH));
-            if (config.fireworks > 0) touch.startCharge(touchPoint(e, FIREWORK_DEPTH), performance.now());
+            const { screen, at } = touchPoint(e);
+            touch.down(screen, at, config, performance.now());
           },
           onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
             if (!e.isPrimary || !(e.buttons & 1)) return;
-            if (config.frost > 0) touch.wipeTo(touchPoint(e, FROST_DEPTH));
-            if (config.fireworks > 0) touch.moveCharge(touchPoint(e, FIREWORK_DEPTH));
+            const { screen, at } = touchPoint(e);
+            touch.move(screen, at, config);
           },
           onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
             if (!e.isPrimary) return;
-            touch.endWipe();
-            touch.releaseCharge(performance.now());
+            touch.up(performance.now());
           },
           onPointerCancel: () => touch.cancel(),
         }

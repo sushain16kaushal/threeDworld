@@ -120,6 +120,16 @@ export type WallpaperConfig = {
   clock: number;
   /** The clock face, [x0, y0, x1, y1] (0..1, top-left origin): the box around the circle. */
   clockArea: [number, number, number, number];
+  /** Mist rolls over the city in mistArea, behind near objects. A swipe clears it and it closes again. Animates constantly. */
+  mist: number;
+  /** Where the mist is, [x0, y0, x1, y1] (0..1, top-left origin). */
+  mistArea: [number, number, number, number];
+  /** Above 0, a tap calls a drone that sweeps its searchlight over the scene and leaves. The value is the light's strength. */
+  drone: number;
+  /** Above 0, holding makes the lights in powerArea surge (this strongly); letting go blacks them out, then they come back. */
+  overcharge: number;
+  /** What `overcharge` powers, [x0, y0, x1, y1] (0..1, top-left origin). Leave the sky out. */
+  powerArea: [number, number, number, number];
   /**
    * Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off.
    * It has depth too: near things start a little larger than far ones (UNLOCK_DEPTH in the shader).
@@ -189,6 +199,11 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   midnight: 0,
   clock: 0,
   clockArea: [0.35, 0.45, 0.65, 0.6],
+  mist: 0,
+  mistArea: [0, 0.4, 1, 1],
+  drone: 0,
+  overcharge: 0,
+  powerArea: [0, 0.2, 1, 1],
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,

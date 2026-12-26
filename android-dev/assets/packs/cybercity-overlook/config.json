@@ -58,6 +58,21 @@
     0.7
   ],
   "petals": 0,
+  "mist": 0.8,
+  "mistArea": [
+    0,
+    0.4,
+    1,
+    1
+  ],
+  "drone": 1,
+  "overcharge": 1,
+  "powerArea": [
+    0,
+    0.12,
+    1,
+    1
+  ],
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

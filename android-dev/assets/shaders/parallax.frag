@@ -78,6 +78,14 @@
 //   uClock      config.json "clock":     clock hands on the face in uClockArea, 0 = off
 //   uClockArea  config.json "clockArea" [x0, y0, x1, y1], as centre and radii like uSpinArea
 //   uClockHands hour, minute and second hand in turns, clockwise from 12 (clockHands in lib/interact.ts)
+//   uMist       config.json "mist":      mist rolling over the city in uMistArea, behind near objects,
+//               cleared by uWipe, 0 = off
+//   uMistArea   config.json "mistArea" [x0, y0, x1, y1] in texture UV: vec4(x0, 1.0 - y1, x1, 1.0 - y0)
+//   uDrone      a drone called by a tap (lib/interact.ts): vec4(x, y in texture UV, its searchlight 0..1,
+//               0 = no drone, else 1 + how far it banks in radians)
+//   uPower      the city's power (lib/interact.ts): vec2(overcharge 0..1 while held,
+//               outage: 1 = just blacked out, falling to 0 = all lights back). (0, 0) = normal.
+//   uPowerArea  config.json "powerArea" [x0, y0, x1, y1] in texture UV, like uMistArea: what uPower lights
 //   uStress    preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
@@ -155,6 +163,11 @@ uniform vec4 uBursts[4];
 uniform float uClock;
 uniform vec4 uClockArea;
 uniform vec3 uClockHands;
+uniform float uMist;
+uniform vec4 uMistArea;
+uniform vec4 uDrone;
+uniform vec2 uPower;
+uniform vec4 uPowerArea;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -764,6 +777,106 @@ vec3 frostedGlass(vec3 color, vec2 uv, vec2 g, float depth) {
   return color + vec3(0.5, 0.62, 0.8) * rim * glass * uFrost * 0.22;
 }
 
+// ---- Mist (uMist) ----
+// Banks of mist rolling over the city. They float at MIST_DEPTH (lib/interact.ts has it too): in
+// front of the city, behind what's nearer than MIST_BEHIND.
+const float MIST_DEPTH = 0.12;
+const float MIST_BEHIND = 0.35;
+// 1 inside an area, fading out at its edges. An area that reaches the image's side stays full there.
+float softArea(vec2 p, vec4 area, float edge) {
+  vec2 f = (p - area.xy) / max(area.zw - area.xy, 0.001);
+  float left = max(smoothstep(0.0, edge, f.x), step(area.x, 0.001));
+  float right = max(smoothstep(0.0, edge, 1.0 - f.x), step(0.999, area.z));
+  float bottom = max(smoothstep(0.0, edge, f.y), step(area.y, 0.001));
+  float top = max(smoothstep(0.0, edge, 1.0 - f.y), step(0.999, area.w));
+  return left * right * bottom * top;
+}
+// `m` = the point on the mist's layer, `light` = how lit the city below is (0 in a blackout).
+vec3 rollingMist(vec3 color, vec2 uv, vec2 m, float depth, float light) {
+  float open = softArea(m, uMistArea, 0.25) * (1.0 - smoothstep(MIST_BEHIND, MIST_BEHIND + 0.1, depth));
+  vec2 q = vec2(m.x, m.y * TALL);
+  float curl = noise(q * 5.0 + vec2(-uTime * 0.05, uTime * 0.04));
+  float n = 0.6 * noise(q * vec2(2.6, 5.0) + vec2(uTime * 0.07, curl * 0.9))
+          + 0.4 * noise(q * vec2(6.0, 11.0) + vec2(uTime * 0.13, curl * 1.4));
+  float wiped = texture2D(uWipe, m).r;
+  // The wiped edge curls with the mist (never where nothing was wiped).
+  float clear = smoothstep(0.1, 0.65, wiped + (curl - 0.5) * 0.5 * smoothstep(0.0, 0.2, wiped));
+  // Where it's cleared, the haze painted in the picture thins out too.
+  color = mix(color, max(color - 0.1, 0.0) * 1.35, clear * open * uMist);
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  vec3 mist = (around * 0.7 + vec3(0.2, 0.17, 0.3)) * mix(0.3, 1.0, light) * (0.8 + 0.4 * n);
+  return mix(color, mist, (0.35 + 0.65 * smoothstep(0.3, 0.6, n)) * open * uMist * (1.0 - clear));
+}
+
+// ---- Power (uPower) ----
+// Held: every light in uPowerArea surges. Then an outage: all of them die, and come back
+// district by district, stuttering as they catch. Returns the colour, and in a how lit it is here.
+vec4 cityPower(vec3 color, vec2 uv, float depth, float neon, float luma) {
+  // The area's top fades out over a long way, so the horizon keeps the sky's light; towers that
+  // stand up into it (nearer than the sky) lose their power with the rest.
+  float inTop = smoothstep(0.0, 0.3, (uPowerArea.w - uv.y) / max(uPowerArea.w - uPowerArea.y, 0.001));
+  float area = softArea(uv, uPowerArea, 0.04) * max(inTop, smoothstep(0.01, 0.03, depth));
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  float charge = uPower.x * area;
+  float hum = 0.85 + 0.15 * sin(uTime * (18.0 + 30.0 * uPower.x) + depth * 20.0);
+  float lights = max(neon, smoothstep(0.45, 0.85, luma));
+  color += (color * lights * 1.0 + around * around * 0.35) * charge * hum;
+  if (uPower.y <= 0.0) return vec4(color, 1.0);
+  float t = 1.0 - uPower.y; // 0 = lights out, 1 = all back
+  // When this spot comes back: far districts first, in patches.
+  float patchy = 0.65 * noise(vec2(uv.x * 7.0, uv.y * 12.0) + 40.0) + 0.35 * noise(vec2(uv.x * 19.0, uv.y * 30.0));
+  // What's near (a person, the ground they stand on) is lit by the city: it comes back last, all at once.
+  float close = smoothstep(0.3, 0.4, depth);
+  patchy = mix(patchy, 0.6, close);
+  float at = 0.2 + 0.4 * patchy + 0.3 * smoothstep(0.0, 0.5, depth);
+  float on = smoothstep(at, at + mix(0.05, 0.2, close), t);
+  on *= 1.0 - 0.6 * (1.0 - close) * (1.0 - smoothstep(at + 0.03, at + 0.12, t)) * smoothstep(0.35, 0.65, noise(vec2(uTime * 14.0, patchy * 6.0)));
+  on = mix(1.0, on, area);
+  // Without power only moonlight is left: bright things lose the most.
+  vec3 dark = vec3(0.3, 0.38, 0.7) * luma / (1.0 + 2.5 * luma) * 1.3;
+  color = mix(dark, color, on);
+  // Lights that just came back burn a little brighter.
+  color += color * lights * on * (1.0 - smoothstep(at + 0.03, at + 0.2, t)) * area * 0.8;
+  return vec4(color, on);
+}
+
+// ---- Drone (uDrone) ----
+// Comes when the sky is tapped, sweeps its searchlight over the city and leaves. Its flight is
+// worked out in lib/interact.ts. It's at DRONE_DEPTH: in front of the city, behind near objects.
+const float DRONE_DEPTH = 0.3;
+const float DRONE_SIZE = 0.065; // half its span, in UV across the image
+vec3 drawDrone(vec3 color, vec2 p, float depth) {
+  float visible = 1.0 - smoothstep(DRONE_DEPTH, DRONE_DEPTH + 0.05, depth);
+  vec2 q = (p - uDrone.xy) * vec2(1.0, TALL) / DRONE_SIZE;
+  // Searchlight: a cone from its belly that swings from side to side.
+  vec2 b = rotate(q + vec2(0.0, 0.2), -0.38 * sin(uTime * 1.7));
+  float down = max(-b.y, 0.0);
+  float width = 0.07 + 0.3 * down;
+  float cone = (1.0 - smoothstep(width * 0.55, width, abs(b.x))) * smoothstep(0.0, 0.15, down) * exp(-down * 0.22) * (1.0 - smoothstep(7.0, 9.0, down));
+  cone *= uDrone.z * visible * (0.85 + 0.15 * sin(down * 9.0 - uTime * 9.0));
+  color += color * cone * 0.8 + vec3(0.35, 0.85, 1.0) * cone * 0.24;
+  if (max(abs(q.x), abs(q.y)) > 1.8) return color;
+  vec2 d = rotate(q, -(uDrone.w - 1.0));
+  vec2 s = vec2(abs(d.x), d.y); // it's symmetric
+  const float AA = 0.05;
+  float body = 1.0 - smoothstep(1.0 - AA * 3.0, 1.0 + AA * 3.0, length(d / vec2(0.36, 0.2)));
+  float arm = (1.0 - smoothstep(0.03, 0.03 + AA, abs(s.y - 0.12 * s.x))) * (1.0 - step(0.8, s.x));
+  float motor = (1.0 - smoothstep(0.06, 0.06 + AA, abs(s.x - 0.78))) * (1.0 - smoothstep(0.09, 0.09 + AA, abs(s.y - 0.13)));
+  float rotor = 1.0 - smoothstep(0.7, 1.0, length((s - vec2(0.78, 0.25)) / vec2(0.42, 0.05)));
+  float solid = max(max(body, arm), motor) * visible;
+  float rim = body * smoothstep(0.0, 0.16, d.y); // the sky's light on its back
+  color = mix(color, vec3(0.03, 0.03, 0.07) + vec3(0.45, 0.2, 0.6) * rim, solid);
+  color = mix(color, vec3(0.6, 0.65, 0.85), rotor * (0.3 + 0.1 * sin(uTime * 60.0)) * visible);
+  // A cyan eye, and navigation lights that blink.
+  vec2 eye = d - vec2(0.0, -0.05);
+  float blink = step(fract(uTime * 1.4), 0.25);
+  vec2 nav = s - vec2(0.78, 0.0);
+  vec3 lamp = d.x < 0.0 ? vec3(1.0, 0.2, 0.35) : vec3(0.3, 1.0, 0.6);
+  color += (vec3(0.3, 0.95, 1.0) * (exp(-dot(eye, eye) * 160.0) * 1.6 + exp(-dot(eye, eye) * 12.0) * 0.4)
+          + lamp * (exp(-dot(nav, nav) * 250.0) * 1.5 + exp(-dot(nav, nav) * 30.0) * 0.4) * (0.25 + 0.75 * blink)) * visible;
+  return color;
+}
+
 // ---- Fireworks (uFireworks, uBursts) ----
 // A shell rises for FW_RISE seconds, bursts, and its sparks fly out, slow down, fall and fade
 // over FW_LIFE. Each of the three shells of sparks is split into sectors with one spark in each,
@@ -1083,11 +1196,19 @@ void main() {
     color *= 1.0 + (warm * 0.25 + warmAround * 0.08) * (flame - 0.5) * lit;
   }
 
+  // ---- Power: an overcharge, then a blackout (before the fog, which takes the scene's colours) ----
+  float lit = 1.0;
+  if (uPower.x + uPower.y > 0.0) {
+    vec4 power = cityPower(color, uv, depth, neon, luma);
+    color = power.rgb;
+    lit = power.a;
+  }
+
   // ---- Fog: haze drifting sideways, only in the far distance ----
   float far = 1.0 - smoothstep(0.15, 0.55, depth);
   vec2 fogUv = vec2(uv.x * 3.0 + uTime * 0.04, uv.y * 5.0);
   float haze = noise(fogUv) * 0.6 + noise(fogUv * 2.3 - uTime * 0.03) * 0.4;
-  vec3 fogColor = color * 0.6 + 0.3; // a lighter tint of the scene's own colours
+  vec3 fogColor = color * 0.6 + 0.3 * mix(0.25, 1.0, lit); // a lighter tint of the scene's own colours
   color = mix(color, fogColor, far * haze * uFog * 0.8);
 
   // ---- Rain: two layers at mid depths, hidden where the scene is nearer than the layer ----
@@ -1186,6 +1307,14 @@ void main() {
   // ---- Sky traffic: flying cars behind the buildings ----
   if (uTraffic > 0.0) {
     color += skyTraffic(base, k, depth) * uTraffic;
+  }
+
+  // ---- Mist: over the city and its traffic; the drone flies in front of it ----
+  if (uMist > 0.0) {
+    color = rollingMist(color, uv, base + k * (MIST_DEPTH - uFocusDepth), depth, lit);
+  }
+  if (uDrone.w > 0.0) {
+    color = drawDrone(color, base + k * (DRONE_DEPTH - uFocusDepth), depth);
   }
 
   // ---- Frost: on the glass, over everything outside the window ----

@@ -64,6 +64,11 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `midnight` | `0` | 0 – 1 | `fireworks` at this strength for the first 5 minutes after midnight (preview: Test midnight) |
 | `clock` | `0` | 0 – 1 | Clock hands with the phone's time on a blank face |
 | `clockArea` | `[0.35, 0.45, 0.65, 0.6]` | 4 × 0 – 1 | The box around the round clock face (preview: Draw clock) |
+| `mist` | `0` | 0 – 1 | Mist rolls over the city in `mistArea`, behind near objects. **Touch:** a swipe clears it, it closes again in 9 s |
+| `mistArea` | `[0, 0.4, 1, 1]` | 4 × 0 – 1 | Where the mist is (preview: Draw mist) |
+| `drone` | `0` | 0 – 1 | **Touch:** a tap calls a drone that sweeps its searchlight and leaves. The value is the light's strength |
+| `overcharge` | `0` | 0 – 1 | **Touch:** holding still makes the lights in `powerArea` surge; letting go after about 1.4 s or more blacks them out, then they come back |
+| `powerArea` | `[0, 0.2, 1, 1]` | 4 × 0 – 1 | What `overcharge` powers (preview: Draw power). Leave the moon out; its top third fades, except on towers |
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
@@ -146,7 +151,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 |
 | Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 |
 | Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 |
-| Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 |
+| Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 · mist 0.8 · drone 1 · overcharge 1 |
 | Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 |
 | Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 |
 | Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 |
@@ -281,13 +286,14 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.457, 0.978, 1]`** |
 
 #### Cybercity Overlook
-`cybercity-overlook` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, drift, flicker, traffic, flare, flareAt, subject
+`cybercity-overlook` · 941 × 1671 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, drift, flicker, traffic, flare, flareAt, mist, drone, overcharge, powerArea, subject
 
 | Category | Parameters |
 |---|---|
 | Motion / camera | **movement `0.12`** · **zoom `1.147`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** · **flare `0.5`** · **flareAt `[0.82, 0.073]`** |
-| Animated effects | **glow `0.7`** · **fog `0.6`** · **stars `0.4`** · **drift `0.3`** · **flicker `0.7`** · **traffic `0.9`** |
+| Animated effects | **glow `0.7`** · **fog `0.6`** · **stars `0.4`** · **drift `0.3`** · **flicker `0.7`** · **traffic `0.9`** · **mist `0.8`** (mistArea `[0, 0.4, 1, 1]`) |
+| Touch | **drone `1`** · **overcharge `1`** · **powerArea `[0, 0.12, 1, 1]`** |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0.219, 0.409, 0.483, 0.809]`** |
 

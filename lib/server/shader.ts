@@ -18,18 +18,18 @@ type ConfigKey = keyof WallpaperConfig;
  * Lowest Android versionCode whose Kotlin side sets everything this shader reads. Raise it when the
  * shader starts to need something new from the app: a texture, touch, the clock (not for a plain effect).
  */
-export const SHADER_MIN_APP_VERSION_CODE = 8;
+export const SHADER_MIN_APP_VERSION_CODE = 9;
 
 /** The app keeps drawing while one of these is above 0. */
 export const ANIMATED_KEYS = [
   "glow", "fog", "rain", "surf", "sparkle", "leaves", "fireflies", "stars", "ripple", "dust", "drift",
-  "spin", "fall", "flicker", "traffic", "glass", "wind", "petals", "snow", "fireworks", "clock",
+  "spin", "fall", "flicker", "traffic", "glass", "wind", "petals", "snow", "fireworks", "clock", "mist",
 ] satisfies ConfigKey[];
 
 /** Config keys the app converts (top-left to bottom-left origin) before setting uFoo. Other keys: foo goes to uFoo as is. */
 export const UNIFORMS = {
   /** [x0, y0, x1, y1] to vec4(x0, 1 - y1, x1, 1 - y0) */
-  areaBounds: ["fallArea", "glassArea", "windArea", "frostArea"],
+  areaBounds: ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea"],
   /** [x0, y0, x1, y1] to vec4(centre x, 1 - centre y, half width, half height) */
   areaCenter: ["spinArea", "clockArea"],
   /** [x, y] to vec2(x, 1 - y) */
