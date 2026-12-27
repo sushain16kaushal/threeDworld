@@ -4,9 +4,11 @@
  *
  *   npm run android:export                 everything, including the reference frames (a few minutes)
  *   npm run android:export -- --no-frames  skip the frames (quick)
+ *   npm run android:export -- --keep-frames  everything else, keeping the frames that are there (quick)
  *
  * android-dev/
  *   README.md                  what's here, and which commit it came from
+ *   ANDROID_UPDATE_SUMMARY.md  the latest update on one page: read first
  *   CLAUDE.md                  a note on this package + ANDROID_HANDOFF.md, for the Android repo
  *   assets/                    copy into app/src/main/assets/
  *     shaders/parallax.frag
@@ -16,6 +18,7 @@
  *   reference/                 to port from and compare with, not to ship
  *     lib/motion.ts, lib/crop.ts, lib/interact.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
  *     frames/<id>/rest.webp, left.webp, right.webp, effects.webp
+ *     touch/<id>/*.webp        the touch effects, moment by moment. Not made here: kept from run to run
  *
  * The frames are the web preview's own renders at 1080 × 2400, so the Android side has a
  * correct answer to compare with. They need a production build and Chrome (or Edge); set
@@ -23,7 +26,7 @@
  */
 import { execSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -33,6 +36,7 @@ const OUT = path.join(ROOT, "android-dev");
 /** The pack files the app uses (thumb.webp is for the web preview only). */
 const PACK_FILES = ["image.webp", "depth.png", "config.json"];
 const REFERENCE = ["lib/motion.ts", "lib/crop.ts", "lib/interact.ts", "components/DepthViewer.tsx", "WALLPAPER_PARAMS.md"];
+const keepFrames = process.argv.includes("--keep-frames");
 const withFrames = !process.argv.includes("--no-frames");
 
 /** Reference frames: preview query for each. Full tilt holds uOffset at (∓1, vertical). */
@@ -66,12 +70,16 @@ const git = (cmd) => {
 };
 const commit = git("rev-parse --short HEAD") || "unknown";
 // Only the files copied here count: other uncommitted work doesn't change this package.
-const sources = ["ANDROID_HANDOFF.md", "public/shaders", "public/packs", ...REFERENCE];
+const sources = ["ANDROID_HANDOFF.md", "ANDROID_UPDATE_SUMMARY.md", "public/shaders", "public/packs", ...REFERENCE];
 const dirty = git(`status --porcelain -- ${sources.join(" ")}`) ? " plus uncommitted changes" : "";
 const date = new Date().toISOString().slice(0, 10);
 const version = `commit \`${commit}\`${dirty}, ${date}`;
 
-await rm(OUT, { recursive: true, force: true });
+// Start from scratch, except for the pictures this run doesn't make.
+const kept = ["touch", ...(keepFrames ? ["frames"] : [])];
+for (const e of await readdir(OUT).catch(() => [])) if (e !== "reference") await rm(path.join(OUT, e), { recursive: true, force: true });
+for (const e of await readdir(path.join(OUT, "reference")).catch(() => []))
+  if (!kept.includes(e)) await rm(path.join(OUT, "reference", e), { recursive: true, force: true });
 
 await copy("public/shaders/parallax.frag", "assets/shaders/parallax.frag");
 await copy("public/packs/index.json", "assets/packs/index.json");
@@ -83,8 +91,9 @@ for (const { id, bg, loop } of packs) {
   if (loop) await copy(`public/packs/${id}/loop.mp4`, `assets/packs/${id}/loop.mp4`);
 }
 for (const f of REFERENCE) await copy(f, `reference/${f}`);
+await copy("ANDROID_UPDATE_SUMMARY.md", "ANDROID_UPDATE_SUMMARY.md");
 
-if (withFrames) await renderFrames();
+if (withFrames && !keepFrames) await renderFrames();
 
 // ---- CLAUDE.md: a note on this package, then the handoff ----
 const framesNote = withFrames
@@ -128,10 +137,12 @@ exported again (\`npm run android:export\`).
 
 | Folder / file | What to do with it |
 |---|---|
+| \`ANDROID_UPDATE_SUMMARY.md\` | **Read this first:** the latest update on one page. |
 | \`CLAUDE.md\` | Put it in the root of the Android repo. It's the full spec: rules, uniforms, motion maths, lifecycle and a "done when" checklist. A coding assistant reads it automatically. |
 | \`assets/\` | Copy into \`app/src/main/assets/\`. Load from there, not from \`res/drawable\` (drawables get rescaled). |
 | \`assets/shaders/parallax.frag\` | The fragment shader. Use it byte for byte. |
 | \`assets/packs/\` | ${packs.length} wallpapers. \`index.json\` lists them; each has \`image.webp\`, \`depth.png\` and \`config.json\`, and \`bg.webp\` (the background layer) / \`loop.mp4\` (a video loop) where \`index.json\` has \`"bg": true\` / \`"loop": true\`. |
+| \`reference/touch/\` | The touch effects, moment by moment, to compare with. |
 | \`reference/\` | The web code the Android side ports from (motion, framing, how the uniforms are set). Not shipped in the app. |
 ${withFrames ? "| `reference/frames/` | How each wallpaper must look on a 1080 × 2400 phone: at rest, at full left and right tilt, and with effects. Compare the Android render with these (see the top of CLAUDE.md). |\n" : ""}`,
 );

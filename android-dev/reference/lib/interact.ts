@@ -3,6 +3,10 @@
  * you tap (`fireworks`), and the clock hands and midnight show (`clock`, `midnight`).
  * Three more share one finger, told apart by what it does: a swipe clears the mist (`mist`), a tap
  * calls a drone (`drone`), and holding still overcharges the city until it blacks out (`overcharge`).
+ * Two depend on where it lands: a tap on the lantern puts it out or lights it (`lantern`), and a finger
+ * on wet ground makes ripples (`puddles`).
+ * A hovering car (`hover`) floats by itself and leans with the tilt: a tap on it starts its engine or
+ * puts it to sleep (`engine`), a swipe over it changes its paint (`paint`), a hold boosts (`boost`).
  *
  * Like lib/motion.ts, this file has no web or three.js dependencies: the Android app ports it.
  * Points are in image UV with v running up ((0,0) = bottom-left), like the shader's.
@@ -52,12 +56,50 @@ export const DRONE_IN = 1.5;
 export const DRONE_STAY = 4;
 export const DRONE_OUT = 1.6;
 
+/** Rings on wet ground that can spread at once (the size of uRings). */
+export const MAX_RINGS = 6;
+/** Must match the shader: a ring lives this long, and the ground's depth at the bottom of puddleArea. */
+export const RING_LIFE = 2.4;
+export const PUDDLE_NEAR = 0.86;
+/** Ground closer to the horizon than this (share of puddleArea's height) is too far off to touch. */
+const PUDDLE_FAR = 0.08;
+/** A finger drawn over the water leaves a ring every so often (in screen widths), weaker than a tap's. */
+const RING_SPACING = 0.13;
+const TRAIL_STRENGTH = 0.6;
+
+/** Depth of a lantern's glass, for finding a tap on it. */
+export const LANTERN_DEPTH = 0.82;
+/** The flame gutters and dies in this long, and takes this long to catch again. */
+export const LANTERN_OUT = 0.9;
+export const LANTERN_CATCH = 1.4;
+
+/** Must match the shader: the depth the car's pose turns around, and how many paints it has besides its own. */
+export const CAR_DEPTH = 0.85;
+export const PAINTS = 4;
+/** The new paint takes this long to wash over the car. */
+export const PAINT_SECONDS = 0.9;
+/** The headlights blink twice while the engine starts, for this long. */
+export const ENGINE_START = 0.6;
+/** Let go above this charge: the car boosts, for this long. Below, it just settles. */
+export const BOOST_FROM = 0.5;
+export const BOOST_SECONDS = 2.6;
+/** Engine levels: running, and asleep. 0 = as in the picture. */
+const ENGINE_ON = 0.6;
+const ENGINE_ASLEEP = -1;
+
 type Point = { x: number; y: number };
+/** x, y in image UV (v up); age in seconds; strength 0 = unused. */
+export type Ring = { x: number; y: number; age: number; strength: number };
 /** x, y in image UV (v up); age as uBursts wants it (< 0 = charging); size 0 = unused. */
 export type Burst = { x: number; y: number; age: number; size: number };
 
 /** What uDrone wants: x, y in image UV (v up), its searchlight 0..1, how far it banks (radians). */
 export type Drone = { x: number; y: number; light: number; bank: number };
+
+/** Whether a touch does anything on this wallpaper. */
+export const hasTouch = (c: WallpaperConfig) =>
+  [c.frost, c.fireworks, c.mist, c.drone, c.overcharge, c.lantern, c.puddles].some((v) => v > 0) ||
+  (c.hover > 0 && [c.engine, c.boost, c.paint].some((v) => v > 0));
 
 /** Finds the image point at a depth under the finger (touchToImage). */
 type PointAt = (depth: number) => Point;
@@ -84,14 +126,49 @@ export function touchToImage(
   return { x: view.x + sx * view.w + offset.x * k, y: 1 - (view.y + sy * view.h) + offset.y * k };
 }
 
+/** The point on the ground of `puddleArea` under a finger, or null when it isn't on it. */
+function groundPoint(at: PointAt, config: WallpaperConfig): Point | null {
+  const [x0, y0, x1, y1] = config.puddleArea;
+  const share = (p: Point) => (1 - p.y - y0) / Math.max(y1 - y0, 0.001); // 0 = horizon, 1 = bottom
+  // Where the finger lands depends on the ground's depth, and that on where it lands: settles at once,
+  // because the tilt moves points much less than the ground's depth changes.
+  let p = at(PUDDLE_NEAR / 2);
+  for (let i = 0; i < 4; i++) p = at(PUDDLE_NEAR * clamp(share(p), 0, 1));
+  return p.x >= x0 && p.x <= x1 && share(p) >= PUDDLE_FAR && share(p) <= 1 ? p : null;
+}
+
+/** Whether a touch is in `area` ([x0, y0, x1, y1], top-left origin), on something at `depth`. */
+function touches(at: PointAt, depth: number, [x0, y0, x1, y1]: number[]) {
+  const p = at(depth);
+  return p.x >= x0 && p.x <= x1 && 1 - p.y >= y0 && 1 - p.y <= y1;
+}
+const onLantern = (at: PointAt, c: WallpaperConfig) => touches(at, LANTERN_DEPTH, c.lanternArea);
+const onCar = (at: PointAt, c: WallpaperConfig) => c.hover > 0 && touches(at, CAR_DEPTH, c.carArea);
+
 export class TouchEffects {
   readonly wipe = new Uint8Array(WIPE_W * WIPE_H);
   readonly bursts: Burst[] = Array.from({ length: MAX_BURSTS }, () => ({ x: 0, y: 0, age: 0, size: 0 }));
+
+  readonly rings: Ring[] = Array.from({ length: MAX_RINGS }, () => ({ x: 0, y: 0, age: 0, strength: 0 }));
+  /** For uLantern: 0 = burning, 1 = out, below 0 = flaring up as it catches. */
+  lanternOut = 0;
 
   /** The drone in the air, or null. */
   drone: Drone | null = null;
   /** For uPower: `charge` 0..1 while held, `outage` 1 = just blacked out, falling to 0 = all lights back. */
   readonly power = { charge: 0, outage: 0 };
+
+  /**
+   * For uCar (x, y, roll, grow), uDrive (engine, headlights, charge, boost) and uPaint (from, to, spread,
+   * direction): see the shader.
+   */
+  readonly car = {
+    x: 0, y: 0, roll: 0, grow: 0,
+    engine: 0, headlights: 0, charge: 0, boost: 0,
+    paintFrom: 0, paint: 0, spread: 1, direction: 1,
+  };
+  /** The last tap on the car: running or asleep now, from what level, how long ago. */
+  private ignition: { on: boolean; from: number; age: number } | null = null;
 
   private gesture: Gesture | null = null;
   private flight: { from: Point; to: Point; exit: Point; age: number } | null = null;
@@ -100,6 +177,11 @@ export class TouchEffects {
   private lastWipe: Point | null = null;
   private charge: { at: Point; since: number; slot: number } | null = null;
   private next = 0;
+  private nextRing = 0;
+  /** Where on the screen the last ring of this touch was made; null = this touch makes none. */
+  private lastRing: Point | null = null;
+  /** The last tap on the lantern: which way it goes, from what level, how long ago. */
+  private flame: { out: boolean; from: number; age: number } | null = null;
 
   /**
    * Finger down. `s`: where on the screen, both axes in screen widths. `at`: the image point under it
@@ -108,7 +190,11 @@ export class TouchEffects {
   down(s: Point, at: PointAt, config: WallpaperConfig, now: number) {
     if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
     if (config.fireworks > 0) this.startCharge(at(FIREWORK_DEPTH), now);
-    if (config.mist > 0 || config.drone > 0 || config.overcharge > 0)
+    if (config.puddles > 0) {
+      this.lastRing = s;
+      this.splash(at, config, 1);
+    }
+    if (config.mist > 0 || config.drone > 0 || config.overcharge > 0 || config.lantern > 0 || config.hover > 0)
       this.gesture = { kind: "undecided", from: s, at, since: now, config };
   }
 
@@ -116,9 +202,16 @@ export class TouchEffects {
     if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
     if (config.fireworks > 0) this.moveCharge(at(FIREWORK_DEPTH));
     const g = this.gesture;
+    const last = this.lastRing;
+    if (last && g?.kind !== "hold" && Math.hypot(s.x - last.x, s.y - last.y) >= RING_SPACING) {
+      this.lastRing = s;
+      this.splash(at, config, TRAIL_STRENGTH);
+    }
     if (!g) return;
     if (g.kind === "undecided" && Math.hypot(s.x - g.from.x, s.y - g.from.y) > SWIPE_SLOP) {
-      g.kind = config.mist > 0 ? "swipe" : "none";
+      const paints = config.paint > 0 && onCar(g.at, config);
+      g.kind = config.mist > 0 && !paints ? "swipe" : "none";
+      if (paints) this.repaint(s.x < g.from.x ? -1 : 1);
       if (g.kind === "swipe") this.wipeTo(g.at(MIST_DEPTH)); // from where the finger came down
     }
     if (g.kind === "swipe") this.wipeTo(at(MIST_DEPTH));
@@ -129,11 +222,46 @@ export class TouchEffects {
     this.releaseCharge(now);
     const g = this.gesture;
     this.gesture = null;
-    if (g?.kind === "undecided" && g.config.drone > 0 && now - g.since < HOLD_MS) this.callDrone(g.at(DRONE_DEPTH));
-    if (g?.kind === "hold" && this.power.charge >= BLACKOUT_FROM * g.config.overcharge) {
+    this.lastRing = null;
+    if (g?.kind === "undecided" && now - g.since < HOLD_MS) {
+      if (g.config.lantern > 0 && onLantern(g.at, g.config)) this.toggleLantern();
+      else if (g.config.engine > 0 && onCar(g.at, g.config)) this.toggleEngine();
+      else if (g.config.drone > 0) this.callDrone(g.at(DRONE_DEPTH));
+    }
+    if (g?.kind === "hold" && this.car.charge >= BOOST_FROM) {
+      this.car.charge = 0;
+      this.car.boost = 1;
+    }
+    if (g?.kind === "hold" && g.config.overcharge > 0 && this.power.charge >= BLACKOUT_FROM * g.config.overcharge) {
       this.power.charge = 0;
       this.power.outage = 1;
     }
+  }
+
+  /** Starts the car's engine, or puts it to sleep. */
+  toggleEngine() {
+    this.ignition = { on: !this.ignition?.on, from: this.car.engine, age: 0 };
+  }
+
+  /** The next paint washes over the car, from the left (1) or the right (-1). */
+  repaint(direction: 1 | -1) {
+    this.car.paintFrom = this.car.paint;
+    this.car.paint = (this.car.paint + 1) % (PAINTS + 1);
+    this.car.spread = 0;
+    this.car.direction = direction;
+  }
+
+  /** Puts the lantern out, or lights it again. */
+  toggleLantern() {
+    this.flame = { out: !this.flame?.out, from: this.lanternOut, age: 0 };
+  }
+
+  /** A ring on the wet ground under the finger, if it's on it. */
+  private splash(at: PointAt, config: WallpaperConfig, strength: number) {
+    const p = groundPoint(at, config);
+    if (!p) return;
+    this.rings[this.nextRing] = { ...p, age: 0, strength };
+    this.nextRing = (this.nextRing + 1) % MAX_RINGS;
   }
 
   /** Sends the drone to `p`; one already in the air turns there. */
@@ -185,13 +313,35 @@ export class TouchEffects {
     if (this.charge) this.bursts[this.charge.slot].size = 0;
     this.charge = null;
     this.lastWipe = null;
+    this.lastRing = null;
     this.gesture = null; // an overcharge fades without a blackout
+  }
+
+  /** Another wallpaper: nothing carries over to it. */
+  reset() {
+    this.cancel();
+    this.bursts.forEach((b) => (b.size = 0));
+    this.rings.forEach((r) => (r.strength = 0));
+    this.level.fill(0); // the next update() clears `wipe`
+    this.wiped = true;
+    this.flight = null;
+    this.drone = null;
+    this.flame = null;
+    this.lanternOut = 0;
+    this.ignition = null;
+    Object.assign(this.car, { engine: 0, headlights: 0, charge: 0, boost: 0, paintFrom: 0, paint: 0, spread: 1 });
+    this.power.charge = 0;
+    this.power.outage = 0;
   }
 
   /** Once per frame. Returns true when `wipe` changed and has to be uploaded again. */
   update(dt: number, now: number): boolean {
     this.updatePower(dt, now);
     this.updateDrone(dt);
+    this.updateLantern(dt);
+    for (const r of this.rings) {
+      if (r.strength > 0 && (r.age += dt) >= RING_LIFE) r.strength = 0;
+    }
     this.bursts.forEach((b, i) => {
       if (this.charge?.slot === i) {
         const held = clamp((now - this.charge.since) / CHARGE_MS, 0, 1);
@@ -217,10 +367,52 @@ export class TouchEffects {
     return true;
   }
 
+  /** Once per frame, after `update`, while `hover` is above 0. `offset`: the current uOffset. */
+  updateCar(dt: number, now: number, offset: Point, config: WallpaperConfig) {
+    const c = this.car;
+    const g = this.gesture;
+    const t = now / 1000;
+    c.boost = Math.max(0, c.boost - dt / BOOST_SECONDS);
+    c.charge =
+      g?.kind === "hold" && config.boost > 0
+        ? clamp((now - g.since - HOLD_MS) / OVERCHARGE_MS, 0, 1)
+        : Math.max(0, c.charge - dt / SURGE_FADE_SECONDS);
+    c.spread = Math.min(1, c.spread + dt / PAINT_SECONDS);
+
+    // Engine: eases to its new level. Starting, it flares, the car hops and the headlights blink twice.
+    let hop = 0;
+    let level = 0;
+    const i = this.ignition;
+    if (i) {
+      i.age += dt;
+      level = i.from + ((i.on ? ENGINE_ON : ENGINE_ASLEEP) - i.from) * smooth(clamp(i.age / 0.6, 0, 1));
+      hop = i.on ? Math.exp(-2.6 * i.age) * Math.sin(i.age * 7) : 0;
+      c.engine = Math.min(1, level + (i.on ? 0.9 * Math.exp(-2.6 * i.age) * clamp(i.age * 8, 0, 1) : 0));
+      const blinking = i.on && i.age < ENGINE_START;
+      c.headlights = blinking ? (Math.floor((i.age / ENGINE_START) * 4) % 2 ? 1 : -1) : c.engine;
+    }
+    const asleep = clamp(-level, 0, 1);
+
+    // Boost: crouches and trembles while it charges, then leaps at the viewer and settles.
+    const u = 1 - c.boost;
+    const leap = c.boost > 0 ? config.boost * smooth(clamp(u / 0.08, 0, 1)) * (1 - smooth(clamp((u - 0.25) / 0.75, 0, 1))) : 0;
+    const held = c.charge * config.boost;
+    const tremble = 0.0022 * held * held;
+
+    // Floating: slow waves that never quite repeat, calmer asleep. It leans into the tilt.
+    const float = config.hover * (1 - 0.7 * asleep);
+    c.x = float * 0.004 * Math.sin(t * 0.7) + tremble * Math.sin(t * 71) + 0.015 * leap;
+    c.y =
+      float * (0.0065 * Math.sin(t * 1.15) + 0.0025 * Math.sin(t * 1.9 + 1)) +
+      0.016 * hop + 0.007 * Math.max(0, level) - 0.012 * asleep - 0.01 * held - 0.006 * leap + tremble * Math.sin(t * 83);
+    c.roll = float * (0.009 * Math.sin(t * 0.83 + 0.5) - 0.04 * offset.x) + 0.03 * leap;
+    c.grow = -0.012 * asleep - 0.015 * held + 0.09 * leap;
+  }
+
   private updatePower(dt: number, now: number) {
     const g = this.gesture;
     const p = this.power;
-    if (g?.kind === "undecided" && g.config.overcharge > 0 && now - g.since >= HOLD_MS) g.kind = "hold";
+    if (g?.kind === "undecided" && (g.config.overcharge > 0 || g.config.boost > 0) && now - g.since >= HOLD_MS) g.kind = "hold";
     if (g?.kind === "hold") {
       p.outage = 0; // a new hold brings the power straight back
       p.charge = clamp((now - g.since - HOLD_MS) / OVERCHARGE_MS, 0, 1) * g.config.overcharge;
@@ -228,6 +420,18 @@ export class TouchEffects {
       p.charge = Math.max(0, p.charge - dt / SURGE_FADE_SECONDS);
       p.outage = Math.max(0, p.outage - dt / OUTAGE_SECONDS);
     }
+  }
+
+  private updateLantern(dt: number) {
+    const f = this.flame;
+    if (!f) return;
+    f.age += dt;
+    const t = clamp(f.age / (f.out ? LANTERN_OUT : LANTERN_CATCH), 0, 1);
+    const level = f.from + ((f.out ? 1 : 0) - f.from) * smooth(t);
+    // The flame gutters on the way, most in the middle, and flares up a little as it catches.
+    const gutter = 0.28 * Math.sin(f.age * 31) * Math.sin(f.age * 13 + 1) * 4 * t * (1 - t);
+    const flare = f.out ? 0 : 0.35 * Math.sin(Math.PI * clamp((t - 0.6) / 0.4, 0, 1));
+    this.lanternOut = t >= 1 ? (f.out ? 1 : 0) : Math.min(1, level + gutter - flare);
   }
 
   private updateDrone(dt: number) {

@@ -9,9 +9,12 @@ same pack, `config.json` and screen shape.
 
 ---
 
+> **Start with `ANDROID_UPDATE_SUMMARY.md`**: one page on the three touch wallpapers below, what to port, in what order,
+> and which picture each effect has to match.
+
 ## New (28 December 2026): the hovering car (`cybercity-hovercar`)
 
-**Same APK as the lantern below (versionCode 10).** The car floats and leans with the tilt; a **tap on it** starts its engine
+**Same APK as the lantern below (versionCode 12).** The car floats and leans with the tilt; a **tap on it** starts its engine
 or puts it to sleep, a **swipe over it** changes its paint, a **hold anywhere** charges a boost that goes off when let go. What to build:
 
 1. Port `car`, `toggleEngine`, `repaint`, `updateCar`, `onCar` and their calls from `lib/interact.ts`. Every frame while `hover`
@@ -40,7 +43,7 @@ paint never covers the lights.
 
 ## New (28 December 2026): lantern and puddles (`cybercity-street`)
 
-**Needs a new APK, versionCode 10 or higher** (`minAppVersionCode` of `/api/shader` is now 10). It builds on the swipe, tap
+**Needs a new APK, versionCode 12 or higher** (`minAppVersionCode` of `/api/shader` is now 12). It builds on the swipe, tap
 and hold below: if that isn't released yet, ship both in one APK. What to build:
 
 1. Port the new parts of `lib/interact.ts`: `rings`, `lanternOut`, `toggleLantern`, `groundPoint`, `onLantern`, `updateLantern`
@@ -66,7 +69,7 @@ everything goes dark except the moon.
 
 ## New (27 December 2026): swipe, tap and hold (`cybercity-overlook`)
 
-**Needs a new APK, versionCode 9 or higher.** `/api/shader` had `minAppVersionCode` 9 for this: older apps keep the
+**Needs a new APK, versionCode 12 or higher** (v1.1.9, versionCode 11, doesn't have it): older apps keep the
 shader they have, and show `cybercity-overlook` as before, without these. What to build:
 
 1. Port the new parts of `lib/interact.ts`: `down`, `move`, `up` and `cancel` replace the separate frost and
@@ -805,6 +808,7 @@ Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `v
    signed with another key, so back the keystore up and never commit it.
 3. Publish it on the GitHub releases of `deepika020405/3Ddemoproject` with its `.apk.sha256` file. The
    repo must stay public. The dashboard accepts only links from there or from the website itself.
+   The SHA-256 is of the `.apk`: the text **inside** `.apk.sha256`, not a hash of that small file.
 4. Send the web side the link, `versionName`, `versionCode`, SHA-256, size and release notes. They enter them in
    `/admin` → **APK & site**. Do this last: apps offer the update 5 minutes after it's saved.
 

@@ -32,7 +32,7 @@ describe("GET /api/shader", () => {
       version: expect.stringMatching(/^[0-9a-f]{16}$/),
       shaderUrl: "https://auradepth.example/shaders/parallax.frag",
       sha256: createHash("sha256").update(source).digest("hex"),
-      minAppVersionCode: 10,
+      minAppVersionCode: 12,
       defaults: {
         movement: 0.07, zoom: 1.09, smoothing: 0.1, vertical: 0.2, sensitivity: 1.5, focusDepth: 0.5,
         sheen: 0.5, glow: 0.4, fog: 0.4, snowFront: 1, unlockZoom: 0.1, focusX: 0.5, focusY: 0.5,

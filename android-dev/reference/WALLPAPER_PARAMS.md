@@ -69,6 +69,16 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `drone` | `0` | 0 – 1 | **Touch:** a tap calls a drone that sweeps its searchlight and leaves. The value is the light's strength |
 | `overcharge` | `0` | 0 – 1 | **Touch:** holding still makes the lights in `powerArea` surge; letting go after about 1.4 s or more blacks them out, then they come back |
 | `powerArea` | `[0, 0.2, 1, 1]` | 4 × 0 – 1 | What `overcharge` powers (preview: Draw power). Leave the moon out; its top third fades, except on towers |
+| `lantern` | `0` | 0 – 1 | **Touch:** a tap on the lantern puts it out, with its light on what's around it; another tap lights it. While it burns it stays lit in a blackout |
+| `lanternArea` | `[0.35, 0.3, 0.65, 0.5]` | 4 × 0 – 1 | The box around the lantern (preview: Draw lantern) |
+| `puddles` | `0` | 0 – 1 | **Touch:** a finger on the wet ground makes rings that bend the reflections; a swipe leaves a trail of them |
+| `puddleArea` | `[0, 0.6, 1, 1]` | 4 × 0 – 1 | The wet ground (preview: Draw puddles). Its top must be the horizon (eye level). Needs flat ground whose depth is about 0.86 at the bottom |
+| `hover` | `0` | 0 – 1 | The vehicle in `carArea` floats by itself and leans with the tilt, as its own layer. The picture then always fills the screen (`fit` is ignored) and the vehicle is drawn small enough to fit. Needs `bg.webp`; `engine`, `boost` and `paint` need this above 0. **Animates constantly** |
+| `carArea` | `[0.1, 0.4, 0.9, 0.7]` | 4 × 0 – 1 | The box right around the vehicle (preview: Draw car). It must be nearer than what's around it: depth above 0.41, above 0.7 in the lowest quarter |
+| `carLights` | 5 points | 10 × 0 – 1 | `x, y` of three thrusters, then two headlights. Edited in `config.json` only |
+| `engine` | `0` | 0 – 1 | **Touch:** a tap on the vehicle starts its engine (0 = off, else on), another puts it to sleep |
+| `boost` | `0` | 0 – 1 | **Touch:** holding charges; letting go after about 1.4 s or more sends the city rushing past |
+| `paint` | `0` | 0 – 1 | **Touch:** a swipe over the vehicle gives it the next colour: sunset, neon magenta, ice cyan, midnight violet, its own (0 = off, else on) |
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
@@ -150,10 +160,10 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 |
 | Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 |
 | Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 |
-| Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 |
+| Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 · hover 1 · engine 1 · boost 1 · paint 1 |
 | Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 · mist 0.8 · drone 1 · overcharge 1 |
 | Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 |
-| Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 |
+| Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 · overcharge 1 · lantern 1 · puddles 1 |
 | Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 |
 | Nature Arch | sheen 0.7 · light 0.6 | fog 0.2 · stars 1 · dust 0.4 · drift 0.3 |
 | Nature Fox | sheen 0.7 · light 0.6 | fog 0.5 · leaves 1 · dust 0.5 · wind 0.8 |
@@ -275,13 +285,14 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 ### Cybercity pack
 
 #### Cybercity Hovercar
-`cybercity-hovercar` · 941 × 1672 · background layer: yes · changed: zoom, sheen, glow, fog, light, dust, flicker, traffic, subject
+`cybercity-hovercar` · 941 × 1672 · background layer: yes · changed: zoom, sheen, glow, fog, light, dust, flicker, traffic, hover, carArea, carLights, engine, boost, paint, subject
 
 | Category | Parameters |
 |---|---|
 | Motion / camera | movement `0.07` · **zoom `1.086`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
-| Animated effects | **glow `0.7`** · **fog `0.5`** · **dust `0.4`** · **flicker `0.7`** · **traffic `0.9`** |
+| Animated effects | **glow `0.7`** · **fog `0.5`** · **dust `0.4`** · **flicker `0.7`** · **traffic `0.9`** · **hover `1`** (carArea `[0.028, 0.446, 0.966, 0.706]`) |
+| Touch | **engine `1`** · **boost `1`** · **paint `1`** |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.457, 0.978, 1]`** |
 
@@ -309,13 +320,14 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · **subject `[0, 0, 1, 0.839]`** |
 
 #### Cybercity Street
-`cybercity-street` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, flicker, traffic, subject
+`cybercity-street` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, flicker, traffic, overcharge, powerArea, lantern, lanternArea, puddles, subject
 
 | Category | Parameters |
 |---|---|
 | Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.4`** · **dust `0.4`** · **flicker `0.8`** · **traffic `0.7`** |
+| Touch | **overcharge `1`** · **powerArea `[0, 0, 1, 1]`** · **lantern `1`** · **lanternArea `[0.17, 0.12, 0.405, 0.405]`** · **puddles `1`** (puddleArea `[0, 0.6, 1, 1]`) |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0, 0.558, 0.887]`** |
 

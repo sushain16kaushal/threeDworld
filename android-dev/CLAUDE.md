@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (commit `be52961` plus uncommitted changes, 2026-12-26). The web repo is the source of truth; you don't have it, so in this package:
+> (commit `d467f0f` plus uncommitted changes, 2026-12-27). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.
@@ -33,9 +33,67 @@ same pack, `config.json` and screen shape.
 
 ---
 
+> **Start with `ANDROID_UPDATE_SUMMARY.md`**: one page on the three touch wallpapers below, what to port, in what order,
+> and which picture each effect has to match.
+
+## New (28 December 2026): the hovering car (`cybercity-hovercar`)
+
+**Same APK as the lantern below (versionCode 12).** The car floats and leans with the tilt; a **tap on it** starts its engine
+or puts it to sleep, a **swipe over it** changes its paint, a **hold anywhere** charges a boost that goes off when let go. What to build:
+
+1. Port `car`, `toggleEngine`, `repaint`, `updateCar`, `onCar` and their calls from `lib/interact.ts`. Every frame while `hover`
+   is above 0, after `update(dt, now)`, call `updateCar(dt, now, uOffset, config)`.
+2. Then set these. `car` is what `updateCar` filled in:
+
+   | Uniform | Type | Value |
+   |---|---|---|
+   | `uHover` | float | `hover`, but **0 when the pack has no `bg.webp`** |
+   | `uCar` | vec4 | `(car.x, car.y, car.roll, car.grow)` |
+   | `uDrive` | vec4 | `(car.engine, car.headlights, car.charge * config.boost, car.boost * config.boost)` |
+   | `uPaint` | vec4 | `(car.paintFrom, car.paint, car.spread, car.direction)` |
+   | `uCarLights` | vec2[5] | `carLights` in pairs, each `(x, 1 − y)` |
+
+3. `uCarArea` = `carArea`, converted like `clockArea`. `engine`, `boost` and `paint` have no uniform.
+   While `hover` is above 0, `cropWindow` (`lib/crop.ts`) ignores `fit: "smart"`, like the shader: port that line too, or
+   touches land beside the car.
+4. Turn touch events on also when `hover` and one of `engine`, `boost`, `paint` are above 0. Keep drawing while `hover` is above 0.
+5. Keep the paint and the engine as the user left them when the wallpaper is hidden and shown again.
+
+**Cost:** inside the car's box the shader marches the depth map twice, and a boost reads `bg.webp` 10 times for about 2 s.
+Check the frame rate on the budget phone, and tell us if it drops.
+
+Check: no blurred bands above and below, and the whole car on screen. No trace of the car where it was while it floats or leans. The headlights blink twice when the engine starts. The
+paint never covers the lights.
+
+## New (28 December 2026): lantern and puddles (`cybercity-street`)
+
+**Needs a new APK, versionCode 12 or higher** (`minAppVersionCode` of `/api/shader` is now 12). It builds on the swipe, tap
+and hold below: if that isn't released yet, ship both in one APK. What to build:
+
+1. Port the new parts of `lib/interact.ts`: `rings`, `lanternOut`, `toggleLantern`, `groundPoint`, `onLantern`, `updateLantern`
+   and their calls in `down`, `move`, `up`, `cancel` and `update`. A **tap on the lantern** puts it out or lights it, a
+   **finger on the wet street** makes ripples, **holding** anywhere is the overcharge you already have.
+2. Set two new uniforms every frame, after `update(dt, now)`:
+
+   | Uniform | Type | Value |
+   |---|---|---|
+   | `uLantern` | vec2 | `(config.lantern, lanternOut)`. `lanternOut` goes below 0 for a moment: don't clamp it |
+   | `uRings` | vec4[6] | `(x, y, age, strength * config.puddles)` of each ring |
+
+3. From the config: `uPuddleArea` = `puddleArea`, converted like `frostArea`; `uLanternArea` = `lanternArea`, converted like
+   `clockArea`. `lantern` and `puddles` have no uniform of their own.
+4. Turn touch events on also when `lantern` or `puddles` is above 0. Keep drawing while a ring has `strength` above 0 or
+   the lantern is changing.
+5. Keep the lantern as the user left it when the wallpaper is hidden and shown again. A new pack starts with a new
+   `TouchEffects`, so it's lit.
+
+Check: a ring starts right under the finger, also while tilted, wide near the bottom and small far away, and never on the
+planter or the people. With the lantern lit, a blackout leaves only it and what's around it lit; put it out first and
+everything goes dark except the moon.
+
 ## New (27 December 2026): swipe, tap and hold (`cybercity-overlook`)
 
-**Needs a new APK, versionCode 9 or higher.** `/api/shader` now has `minAppVersionCode` 9: older apps keep the
+**Needs a new APK, versionCode 12 or higher** (v1.1.9, versionCode 11, doesn't have it): older apps keep the
 shader they have, and show `cybercity-overlook` as before, without these. What to build:
 
 1. Port the new parts of `lib/interact.ts`: `down`, `move`, `up` and `cancel` replace the separate frost and
@@ -220,6 +278,9 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "snow": 0, "snowFront": 1, "frost": 0, "frostArea": [0, 0, 1, 1],
   "fireworks": 0, "midnight": 0, "clock": 0, "clockArea": [0.35, 0.45, 0.65, 0.6],
   "mist": 0, "mistArea": [0, 0.4, 1, 1], "drone": 0, "overcharge": 0, "powerArea": [0, 0.2, 1, 1],
+  "lantern": 0, "lanternArea": [0.35, 0.3, 0.65, 0.5], "puddles": 0, "puddleArea": [0, 0.6, 1, 1],
+  "hover": 0, "carArea": [0.1, 0.4, 0.9, 0.7], "carLights": [0.2, 0.65, 0.5, 0.7, 0.8, 0.65, 0.4, 0.6, 0.7, 0.6],
+  "engine": 0, "boost": 0, "paint": 0,
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -520,7 +581,7 @@ Port `lib/interact.ts` (no web dependencies, tested in `tests/interact.test.ts`)
 
 - **Frame rate:** 30 fps is enough. Render continuously while any of `glow`, `fog`, `rain`, `surf`,
   `sparkle`, `leaves`, `fireflies`, `stars`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`,
-  `traffic`, `glass`, `wind`, `petals`, `snow`, `fireworks` or `clock` is above 0 (or wiped frost or a touch's firework is still changing), or while `autoSway` is on (it never stops moving). `light`, `flare`,
+  `traffic`, `glass`, `wind`, `petals`, `snow`, `fireworks`, `hover` or `clock` is above 0 (or wiped frost or a touch's firework is still changing), or while `autoSway` is on (it never stops moving). `light`, `flare`,
   `sheen` and `dof` don't animate. Otherwise, stop
   drawing once `|target − offset|` is below ~0.0005 and redraw when the sensor moves it again.
 - **Uniform count:** the shader has about 55 uniforms (~90 floats) and 5 textures (ES 2.0 guarantees 8). Every current phone allows far
@@ -694,8 +755,8 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
   "animatedKeys": ["glow", "fog", "rain", "..."],
   "uniforms": {
-    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea"],
-    "areaCenter": ["spinArea", "clockArea"],
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea"],
+    "areaCenter": ["spinArea", "clockArea", "lanternArea", "carArea"],
     "points": ["flareAt"],
     "anglesDeg": ["spinAngle"]
   }
@@ -718,7 +779,7 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   | `anglesDeg` | degrees | `−angle · π / 180` |
 
   Any other number `foo` goes to the float `uFoo` as it is. Skip keys whose uniform doesn't exist (location −1).
-- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`, `uDrone`, `uPower`,
+- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`, `uDrone`, `uPower`, `uLantern`, `uRings`, `uHover`, `uCar`, `uDrive`, `uPaint`, `uCarLights`,
   `uOffset`, `uCover`, `uFocus`, `uFit`, `uSubject`, `uUnlock`, `uTime` and `uStress`: these names stay. **Also
   `uFireworks`**: use `fireworksNow(config, localTime)` (section 7), not the plain `fireworks` number, or
   the midnight show never plays.
@@ -771,6 +832,7 @@ Install only a download whose SHA-256 is `apkSha256`. Compare the code, never `v
    signed with another key, so back the keystore up and never commit it.
 3. Publish it on the GitHub releases of `deepika020405/3Ddemoproject` with its `.apk.sha256` file. The
    repo must stay public. The dashboard accepts only links from there or from the website itself.
+   The SHA-256 is of the `.apk`: the text **inside** `.apk.sha256`, not a hash of that small file.
 4. Send the web side the link, `versionName`, `versionCode`, SHA-256, size and release notes. They enter them in
    `/admin` → **APK & site**. Do this last: apps offer the update 5 minutes after it's saved.
 

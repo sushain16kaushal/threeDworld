@@ -18,7 +18,7 @@ type ConfigKey = keyof WallpaperConfig;
  * Lowest Android versionCode whose Kotlin side sets everything this shader reads. Raise it when the
  * shader starts to need something new from the app: a texture, touch, the clock (not for a plain effect).
  */
-export const SHADER_MIN_APP_VERSION_CODE = 10;
+export const SHADER_MIN_APP_VERSION_CODE = 12;
 
 /** The app keeps drawing while one of these is above 0. */
 export const ANIMATED_KEYS = [
