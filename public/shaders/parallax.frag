@@ -1267,6 +1267,7 @@ void main() {
 
   // ---- Hovering car: marched again at its own pose, over a background without it ----
   float car = 0.0;
+  float plate = 0.0;
   vec2 carBase = base;
   if (uHover > 0.0) {
     carBase = carPoint(base, k, carSize);
@@ -1284,7 +1285,7 @@ void main() {
         behind = carBehind;
       }
     }
-    float plate = carPlate(uv);
+    plate = carPlate(uv);
     if (car < 0.5 && plate > gap) {
       gap = plate;
       behind = uv;
@@ -1377,8 +1378,13 @@ void main() {
 
   // Boost: the city rushes past, the car stays sharp.
   float rush = uHover > 0.0 ? boostRush() : 0.0;
+  // Read on one flat, far layer: the depth's edges would cut hard lines into the blur, here and in the
+  // effects below that go by depth.
+  vec2 air = base + k * (0.1 - uFocusDepth);
+  float rushing = (1.0 - car) * smoothstep(0.0, 0.1, rush);
   if (rush > 0.0) {
-    color = mix(color, boostBlur(uv, rush), (1.0 - car) * smoothstep(0.0, 0.1, rush));
+    color = mix(color, boostBlur(air, rush), rushing);
+    depth = mix(depth, 0.1, rushing);
   }
 
   // Past the image edge (smart fit, or a zoom too low for the movement): blurred fill,
@@ -1410,7 +1416,10 @@ void main() {
 
   // ---- Tilt light ----
   if (uLight > 0.0) {
-    color = tiltLight(color, uv, depth, max(water, rippleMask), luma);
+    // Not on the painted background around a hovering car, nor while it rushes past: the depth map there
+    // still has the car's traces, which would show as scratches.
+    float relief = 1.0 - max((1.0 - car) * plate, rushing);
+    color = mix(color, tiltLight(color, uv, depth, max(water, rippleMask), luma), relief);
   }
 
   // ---- Ripple: bright reflections on the water glitter as the ripples pass ----
@@ -1490,7 +1499,7 @@ void main() {
   if (uHover > 0.0) {
     color = mix(color, carSurface(color, uv), car);
     color += carGlow(carBase, k) * uHover;
-    if (rush > 0.0) color += boostLight(uv, rush) * (1.0 - 0.9 * car);
+    if (rush > 0.0) color += boostLight(air, rush) * (1.0 - 0.9 * car);
   }
 
   // ---- Lantern: put out or lit by a tap ----
