@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DepthViewer from "@/components/DepthViewer";
+import { hasTouch } from "@/lib/interact";
 import { useMotionInput, type MotionSource } from "@/lib/useMotionInput";
 import { DEFAULT_CONFIG, MotionController, TILT_RANGE_DEG, edgeCheck, minZoom, type WallpaperConfig } from "@/lib/motion";
 import {
@@ -84,6 +85,16 @@ const toExportJson = (c: WallpaperConfig) =>
       drone: +c.drone.toFixed(2),
       overcharge: +c.overcharge.toFixed(2),
       powerArea: c.powerArea.map((v) => +v.toFixed(3)),
+      lantern: +c.lantern.toFixed(2),
+      lanternArea: c.lanternArea.map((v) => +v.toFixed(3)),
+      puddles: +c.puddles.toFixed(2),
+      puddleArea: c.puddleArea.map((v) => +v.toFixed(3)),
+      hover: +c.hover.toFixed(2),
+      carArea: c.carArea.map((v) => +v.toFixed(3)),
+      carLights: c.carLights.map((v) => +v.toFixed(3)),
+      engine: +c.engine.toFixed(2),
+      boost: +c.boost.toFixed(2),
+      paint: +c.paint.toFixed(2),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -164,6 +175,12 @@ type EffectKey =
   | "mist"
   | "drone"
   | "overcharge"
+  | "lantern"
+  | "puddles"
+  | "hover"
+  | "engine"
+  | "boost"
+  | "paint"
   | "fireflies"
   | "stars";
 
@@ -189,13 +206,14 @@ const ANIMATED: EffectKey[] = [
   "fireworks",
   "midnight",
   "mist",
+  "hover",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "flareAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "flareAt";
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -210,6 +228,9 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   clockArea: { effect: "clock", button: "Draw clock", hint: "Drag a box around the round clock face." },
   mistArea: { effect: "mist", button: "Draw mist", hint: "Drag a box over the city the mist rolls over. Near objects stay in front of it." },
   powerArea: { effect: "overcharge", button: "Draw power", hint: "Drag a box over everything with lights. Leave the sky and the moon out." },
+  lanternArea: { effect: "lantern", button: "Draw lantern", hint: "Drag a box around the lantern." },
+  puddleArea: { effect: "puddles", button: "Draw puddles", hint: "Drag a box over the wet ground, from the horizon (eye level) down to the bottom." },
+  carArea: { effect: "hover", button: "Draw car", hint: "Drag a box right around the vehicle." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -242,6 +263,12 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "mist", label: "Mist", help: "Mist rolls over the city (Draw mist). Swipe over the wallpaper to clear it; it closes again" },
   { key: "drone", label: "Drone", help: "Tap the wallpaper to call a drone that sweeps its searchlight. Higher = stronger light" },
   { key: "overcharge", label: "Overcharge", help: "Hold still on the wallpaper: the lights (Draw power) surge. Let go: a blackout, then they come back" },
+  { key: "lantern", label: "Lantern", help: "Tap the lantern (Draw lantern) to put it out, tap again to light it. While it burns it stays lit in a blackout" },
+  { key: "puddles", label: "Puddles", help: "Touch or drag over the wet ground (Draw puddles): rings spread and bend the reflections" },
+  { key: "hover", label: "Hover", help: "The vehicle (Draw car) floats and leans with the tilt. Needs a background layer" },
+  { key: "engine", label: "Engine", help: "Tap the vehicle to start its engine, tap again to put it to sleep. Needs Hover" },
+  { key: "boost", label: "Boost", help: "Hold still to charge, let go: the city rushes past. Needs Hover" },
+  { key: "paint", label: "Paint", help: "Swipe over the vehicle for its next colour. Needs Hover" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
@@ -433,7 +460,7 @@ export default function PreviewClient({
   }
 
   const edges = edgeCheck(config);
-  const touchable = config.frost > 0 || config.fireworks > 0;
+  const touchable = hasTouch(config);
   const imageAspect = active.width / active.height;
   const crop = cropWindow(screenAspect, imageAspect, config);
   const zone = safeZone(imageAspect, config);
@@ -1054,7 +1081,7 @@ function CropMap(props: {
     };
   };
   const { mode } = props;
-  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea" || mode === "mistArea" || mode === "powerArea";
+  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea" || mode === "mistArea" || mode === "powerArea" || mode === "lanternArea" || mode === "puddleArea" || mode === "carArea";
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = uvAt(e);

@@ -58,6 +58,27 @@
     0.7
   ],
   "petals": 0,
+  "overcharge": 1,
+  "powerArea": [
+    0,
+    0,
+    1,
+    1
+  ],
+  "lantern": 1,
+  "lanternArea": [
+    0.17,
+    0.12,
+    0.405,
+    0.405
+  ],
+  "puddles": 1,
+  "puddleArea": [
+    0,
+    0.6,
+    1,
+    1
+  ],
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

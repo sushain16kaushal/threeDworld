@@ -86,6 +86,24 @@
 //   uPower      the city's power (lib/interact.ts): vec2(overcharge 0..1 while held,
 //               outage: 1 = just blacked out, falling to 0 = all lights back). (0, 0) = normal.
 //   uPowerArea  config.json "powerArea" [x0, y0, x1, y1] in texture UV, like uMistArea: what uPower lights
+//   uLantern    the lantern in uLanternArea (lib/interact.ts): vec2(config.json "lantern", how far out it is:
+//               0 = burning, 1 = out, below 0 = flaring up as it catches). (0, 0) = no lantern.
+//   uLanternArea config.json "lanternArea" [x0, y0, x1, y1], as centre and radii like uSpinArea
+//   uRings      ripples on the wet ground (lib/interact.ts): vec4(x, y in texture UV, age, strength).
+//               strength 0 = unused.
+//   uPuddleArea config.json "puddleArea" [x0, y0, x1, y1] in texture UV, like uMistArea. Its top is the horizon.
+//   uHover      config.json "hover": the vehicle in uCarArea is a layer of its own that floats over bg.webp
+//               (needs uHasBg), 0 = off. The next five are read only when it's above 0; all but the area
+//               come from lib/interact.ts:
+//               While it's on, the picture always covers the screen (uFit is ignored) and the car is drawn
+//               smaller where the screen is too narrow for it (carFit).
+//   uCarArea    config.json "carArea" [x0, y0, x1, y1], as centre and radii like uSpinArea
+//   uCar        its pose: vec4(shift x, y in texture UV, roll in radians, growth: 0 = as pictured)
+//   uDrive      vec4(engine: -1 = asleep, 0 = as pictured, 1 = full; headlights, the same;
+//               boost charge 0..1 while held; boost: 1 = just let go, falling to 0)
+//   uPaint      vec4(colour before, colour now (0 = as pictured, 1..4 = carTint), how far the new one has
+//               spread 0..1, 1 = from the left, -1 = from the right)
+//   uCarLights  config.json "carLights" [x, y, ...] in texture UV (x, 1.0 - y): three thrusters, two headlights
 //   uStress    preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
@@ -168,6 +186,16 @@ uniform vec4 uMistArea;
 uniform vec4 uDrone;
 uniform vec2 uPower;
 uniform vec4 uPowerArea;
+uniform vec2 uLantern;
+uniform vec4 uLanternArea;
+uniform vec4 uRings[6];
+uniform vec4 uPuddleArea;
+uniform float uHover;
+uniform vec4 uCarArea;
+uniform vec4 uCar;
+uniform vec4 uDrive;
+uniform vec4 uPaint;
+uniform vec2 uCarLights[5];
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -808,14 +836,220 @@ vec3 rollingMist(vec3 color, vec2 uv, vec2 m, float depth, float light) {
   return mix(color, mist, (0.35 + 0.65 * smoothstep(0.3, 0.6, n)) * open * uMist * (1.0 - clear));
 }
 
+// ---- Puddles (uRings) ----
+// Rings spreading over wet ground, flat on it: wide and quick near the viewer, thin and small far
+// away. The ground is flat, so its depth rises evenly from 0 at the horizon (the top of uPuddleArea) to
+// PUDDLE_NEAR at the bottom (lib/interact.ts has it too); anything else in the picture stays dry.
+const float PUDDLE_NEAR = 0.86;
+const float RING_LIFE = 2.4;    // seconds (lib/interact.ts has it too)
+const float RING_SPEED = 0.33;  // in heights of the viewer's eye above the ground, per second
+const float RING_WAVES = 38.0;  // radians per eye height
+const float PUDDLE_LENS = 1.1;  // focal length, in image widths
+// Returns vec3(shift in UV, how much the water catches the light: + on a crest, - in a trough).
+vec3 puddleRings(vec2 uv, float depth) {
+  float below = uPuddleArea.w - uv.y;
+  float f = below / max(uPuddleArea.w - uPuddleArea.y, 0.001);
+  float wet = (1.0 - smoothstep(0.02, 0.05, abs(depth - PUDDLE_NEAR * f))) * smoothstep(0.06, 0.16, f)
+            * step(uPuddleArea.x, uv.x) * step(uv.x, uPuddleArea.z);
+  if (wet <= 0.0) return vec3(0.0);
+  below *= TALL;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    vec4 ring = uRings[i];
+    if (ring.w <= 0.0) continue;
+    // From the ring's centre to here, along the ground.
+    float from = max(uPuddleArea.w - ring.y, 0.001) * TALL;
+    vec2 d = vec2((uv.x - ring.x) / below, PUDDLE_LENS * (1.0 / below - 1.0 / from));
+    float r = length(d);
+    float x = r - RING_SPEED * ring.z; // + = the ring isn't here yet
+    float envelope = x > 0.0 ? exp(-x * x * 900.0) : exp(x * 9.0);
+    float left = 1.0 - ring.z / RING_LIFE;
+    float wave = cos(x * RING_WAVES) * envelope * left * smoothstep(0.0, 0.06, ring.z) * ring.w;
+    sum += vec3(0.5 * d.x / max(r, 0.001), 1.0, 1.0) * wave;
+  }
+  // Reflections swing most up and down, and more on water close by.
+  return clamp(sum, -1.5, 1.5) * vec3(vec2(0.04) * below, 1.0) * wet;
+}
+
+// ---- Lantern (uLantern) ----
+// How much of the light here comes from the lantern (0..1): all of it on the lantern, less on the
+// near things around it, and on what's warm further off (walls, a cafe).
+float lanternReach(vec2 uv, float depth) {
+  float body = 1.0 - smoothstep(0.85, 1.15, length((uv - uLanternArea.xy) / max(uLanternArea.zw, 0.001)));
+  vec2 d = (uv - uLanternArea.xy) * vec2(1.0, TALL);
+  float d2 = dot(d, d);
+  float near = smoothstep(0.3, 0.5, depth);
+  // Warm by area (uBlur), not by pixel: a lamp's white core would drop out of its own light.
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  float warm = smoothstep(0.0, 0.2, around.r - around.b) * smoothstep(0.03, 0.1, depth);
+  return max(body * near, max(near * exp(-d2 * 2.5), warm * exp(-d2 * 1.8) * 0.85));
+}
+vec3 lanternLight(vec3 color, float reach) {
+  float luma = dot(color, vec3(0.299, 0.587, 0.114));
+  // Out: only the city's violet light is left on it. Bright things lose the most.
+  vec3 dark = vec3(0.55, 0.38, 0.9) * luma / (1.0 + 4.0 * luma);
+  color = mix(color, dark, reach * clamp(uLantern.y, 0.0, 1.0) * uLantern.x);
+  return color * (1.0 + reach * max(-uLantern.y, 0.0) * uLantern.x);
+}
+
+// ---- Hovering car (uHover) ----
+// Inside uCarArea, what's nearer than CAR_EDGE is the car. Low in the box the limit is higher: the car
+// is nearest there, and other near things (plants on a balcony) reach into the corner. At the top it's lower,
+// for a thin rear wing, but not in the top corners, where no car is.
+const float CAR_EDGE = 0.41;
+const float CAR_EDGE_LOW = 0.7;
+const float CAR_EDGE_HIGH = 0.31;
+const float CAR_DEPTH = 0.85;  // the depth its pose turns and grows around (lib/interact.ts has it too)
+float carMask(vec2 uv, float depth) {
+  vec2 f = (uv - uCarArea.xy) / max(uCarArea.zw, 0.001);
+  float edge = mix(CAR_EDGE_LOW, CAR_EDGE, smoothstep(-0.6, -0.4, f.y));
+  edge = mix(edge, CAR_EDGE_HIGH, smoothstep(0.7, 0.85, f.y));
+  return step(abs(f.x), f.y > 0.75 ? 0.86 : 1.0) * step(abs(f.y), 1.0) * step(edge, depth);
+}
+// Where bg.webp stands in for the picture: the car's box and the light below its thrusters (background.mjs
+// paints both away), fading out around it.
+float carPlate(vec2 uv) {
+  vec2 f = abs(uv - uCarArea.xy) / max(uCarArea.zw, 0.001);
+  return (1.0 - smoothstep(1.05, 1.2, f.x)) * (1.0 - smoothstep(1.4, 1.7, f.y));
+}
+// The depth of the background it uncovers: what's just above and just below its box, joined by a straight
+// line (the towers behind it run on upright).
+float carBehind(vec2 uv) {
+  float top = uCarArea.y + uCarArea.w + 0.02;
+  float bottom = uCarArea.y - uCarArea.w - 0.02;
+  float above = texture2D(uDepth, vec2(uv.x, top)).r;
+  float below = texture2D(uDepth, vec2(uv.x, bottom)).r;
+  return min(mix(below, above, clamp((uv.y - bottom) / (top - bottom), 0.0, 1.0)), CAR_EDGE);
+}
+// How large the car is drawn on a screen that shows `width` of the image: all of it, with room to lean and
+// float, but never larger than in the picture.
+float carFit(float width) {
+  float room = 0.5 * width - 0.02 - uMovement * (CAR_DEPTH - uFocusDepth);
+  return clamp(room / max(uCarArea.z, 0.001), 0.4, 1.0);
+}
+// Whether the car, or its soft outline (within CAR_FRINGE, in UV across the image), is at `uv` in the picture.
+const float CAR_FRINGE = 0.02;
+float carNear(vec2 uv) {
+  vec2 x = vec2(CAR_FRINGE, 0.0);
+  vec2 y = vec2(0.0, CAR_FRINGE / TALL);
+  float m = max(carMask(uv + x, texture2D(uDepth, uv + x).r), carMask(uv - x, texture2D(uDepth, uv - x).r));
+  m = max(m, max(carMask(uv + y, texture2D(uDepth, uv + y).r), carMask(uv - y, texture2D(uDepth, uv - y).r)));
+  return max(m, carMask(uv, texture2D(uDepth, uv).r));
+}
+// The point of the still car that its pose brings to `base`.
+vec2 carPoint(vec2 base, vec2 k, float size) {
+  vec2 c = uCarArea.xy - k * (CAR_DEPTH - uFocusDepth);
+  vec2 d = rotate((base - c - uCar.xy) * vec2(1.0, TALL), -uCar.z) / (size * (1.0 + uCar.w));
+  return c + d * vec2(1.0, 1.0 / TALL);
+}
+// Paints in the city's own colours, each a pair like a chameleon paint: `sky` = 1 on what faces up,
+// 0 low down, where the streets' light is.
+vec3 carTint(float i, float sky) {
+  if (i < 1.5) return mix(vec3(1.0, 0.2, 0.5), vec3(1.0, 0.62, 0.3), sky);    // sunset
+  if (i < 2.5) return mix(vec3(1.0, 0.08, 0.75), vec3(0.5, 0.2, 1.0), sky);   // neon magenta
+  if (i < 3.5) return mix(vec3(0.1, 0.85, 1.0), vec3(0.12, 0.35, 1.0), sky);  // ice cyan
+  return mix(vec3(0.5, 0.16, 0.95), vec3(0.14, 0.12, 0.7), sky);              // midnight violet
+}
+// Only the bare metal takes the paint: the grey part of a pixel. What's colourful in it is the city
+// mirrored in the car, and stays.
+vec3 carPainted(vec3 color, float i, float sky) {
+  if (i < 0.5) return color;
+  float grey = min(color.r, min(color.g, color.b));
+  vec3 metal = carTint(i, sky) * grey * 1.9 + vec3(0.6) * grey * grey * grey;
+  return color - grey + mix(vec3(grey), metal, 0.85);
+}
+// The car's own colours: its paint, then its lights as bright as the engine makes them.
+vec3 carSurface(vec3 color, vec2 uv) {
+  float peak = max(color.g, color.b);
+  float light = smoothstep(0.12, 0.4, min(color.g, color.b) - color.r) * smoothstep(0.45, 0.8, peak);
+  // The new colour washes over it in the direction of the swipe, a bright crest in front.
+  float q = 0.5 + 0.5 * uPaint.w * (uv.x - uCarArea.x) / max(uCarArea.z, 0.001) + 0.6 * (uv.y - uCarArea.y);
+  float front = uPaint.z * 1.5 - 0.25;
+  float fresh = 1.0 - smoothstep(front - 0.05, front + 0.05, q);
+  // The two tones slide over the body as it turns.
+  float sky = 0.5 + 0.8 * (uv.y - uCarArea.y) / max(uCarArea.w, 0.001) + 0.35 * (uv.x - uCarArea.x) / max(uCarArea.z, 0.001) + 0.45 * uOffset.x;
+  sky = smoothstep(0.0, 1.0, sky);
+  vec3 painted = mix(carPainted(color, uPaint.x, sky), carPainted(color, uPaint.y, sky), fresh);
+  float crest = exp(-(q - front) * (q - front) * 500.0) * step(0.001, uPaint.z) * step(uPaint.z, 0.999);
+  vec3 glow = uPaint.y < 0.5 ? vec3(1.0, 0.6, 1.0) : carTint(uPaint.y, sky);
+  painted += glow * crest * (0.25 + dot(color, vec3(0.6)));
+  color = mix(painted, color, light);
+  vec2 h1 = (uv - uCarLights[3]) * vec2(1.0, TALL);
+  vec2 h2 = (uv - uCarLights[4]) * vec2(1.0, TALL);
+  float level = min(dot(h1, h1), dot(h2, h2)) < 0.017 ? uDrive.y : uDrive.x;
+  color *= 1.0 - 0.85 * light * max(-level, 0.0);
+  color += (color * 0.5 + vec3(0.35) * (uDrive.z + uDrive.w)) * light * max(level, 0.0);
+  return color * (1.0 - 0.25 * max(-uDrive.x, 0.0)); // asleep: its lights don't fall on it either
+}
+// Light around the lamps: thrusters blow a jet downwards, headlights flare sideways.
+vec3 carGlow(vec2 p, vec2 k) {
+  vec3 sum = vec3(0.0);
+  float hot = clamp(uDrive.z + uDrive.w, 0.0, 1.0);
+  float breath = 0.22 * (0.5 + 0.5 * sin(uTime * 1.8)) * (1.0 - max(-uDrive.x, 0.0));
+  float thrust = breath + max(uDrive.x, 0.0) * 0.7 + hot * 1.1;
+  float beam = max(uDrive.y, 0.0) + 0.6 * hot;
+  for (int i = 0; i < 5; i++) {
+    vec2 at = uCarLights[i];
+    vec2 d = (p + k * (texture2D(uDepth, at).r - uFocusDepth) - at) * vec2(1.0, TALL);
+    float d2 = dot(d, d);
+    if (i < 3) {
+      float reach = 0.05 + 0.13 * clamp(thrust, 0.0, 1.5);
+      float width = 0.045 * (1.0 + 2.0 * max(-d.y, 0.0));
+      float flutter = 0.85 + 0.15 * sin(uTime * 37.0 + float(i) * 2.0 + d.y * 60.0);
+      float jet = (1.0 - smoothstep(-0.01, 0.01, d.y)) * exp(min(d.y, 0.0) / reach) * exp(-d.x * d.x / (width * width));
+      sum += mix(vec3(0.1, 0.65, 1.0), vec3(0.75, 0.92, 1.0), hot) * (exp(-d2 * 160.0) * 0.55 + jet * 0.8 * flutter) * thrust;
+    } else {
+      sum += vec3(0.45, 0.9, 1.0) * (exp(-d2 * 130.0) * 0.45 + exp(-abs(d.y) * 130.0 - abs(d.x) * 7.0) * 0.6) * beam;
+    }
+  }
+  return sum;
+}
+
+// ---- Boost (uDrive.z, uDrive.w) ----
+// Held, the city's lights start to stretch away from the car; let go, they rush past.
+float boostRush() {
+  float t = 1.0 - uDrive.w;
+  float rush = uDrive.w > 0.0 ? smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.2, 0.85, t)) : 0.0;
+  return max(rush, 0.3 * uDrive.z * uDrive.z);
+}
+// The background (bg.webp has no car in it) blurred along the lines out of the car's middle.
+vec3 boostBlur(vec2 uv, float rush) {
+  vec2 d = (uv - uCarArea.xy) * 0.3 * rush;
+  float grain = hash(uv * 731.0);
+  vec3 sum = vec3(0.0);
+  vec3 top = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    vec3 c = texture2D(uBg, mirrorUv(uv - d * (float(i) + grain) / 10.0)).rgb;
+    sum += c;
+    top = max(top, c);
+  }
+  return mix(sum / 10.0, top, 0.22); // lights leave streaks, like a long exposure
+}
+vec3 boostLight(vec2 uv, float rush) {
+  vec2 d = (uv - uCarArea.xy) * vec2(1.0, TALL);
+  float r = length(d);
+  // Streaks of light flying outwards.
+  float a = atan(d.y, d.x);
+  float streak = pow(noise(vec2(a * 34.0, log(max(r, 0.01)) * 2.5 - uTime * 7.0)), 7.0) * smoothstep(0.15, 0.6, r);
+  vec3 sum = mix(vec3(0.3, 0.85, 1.0), vec3(1.0, 0.4, 0.95), noise(vec2(a * 9.0, 3.0))) * streak * 1.7 * rush;
+  // A ring of energy when it lets go.
+  if (uDrive.w > 0.0) {
+    float t = 1.0 - uDrive.w;
+    float e = length(d * vec2(1.0, 1.5)) - (0.1 + 1.6 * (1.0 - exp(-4.0 * t)));
+    sum += vec3(0.45, 0.85, 1.0) * (exp(-e * e * 1600.0) + 0.35 * exp(-e * e * 90.0)) * pow(uDrive.w, 3.0);
+  }
+  return sum;
+}
+
 // ---- Power (uPower) ----
 // Held: every light in uPowerArea surges. Then an outage: all of them die, and come back
-// district by district, stuttering as they catch. Returns the colour, and in a how lit it is here.
-vec4 cityPower(vec3 color, vec2 uv, float depth, float neon, float luma) {
+// district by district, stuttering as they catch. `own` = light that isn't the city's (a burning
+// lantern's), which stays as it is. Returns the colour, and in a how lit it is here.
+vec4 cityPower(vec3 color, vec2 uv, float depth, float neon, float luma, float own) {
   // The area's top fades out over a long way, so the horizon keeps the sky's light; towers that
   // stand up into it (nearer than the sky) lose their power with the rest.
   float inTop = smoothstep(0.0, 0.3, (uPowerArea.w - uv.y) / max(uPowerArea.w - uPowerArea.y, 0.001));
-  float area = softArea(uv, uPowerArea, 0.04) * max(inTop, smoothstep(0.01, 0.03, depth));
+  float area = softArea(uv, uPowerArea, 0.04) * max(inTop, smoothstep(0.01, 0.03, depth)) * (1.0 - own);
   vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
   float charge = uPower.x * area;
   float hum = 0.85 + 0.15 * sin(uTime * (18.0 + 30.0 * uPower.x) + depth * 20.0);
@@ -993,6 +1227,8 @@ vec3 clockFace(vec3 color, vec2 uv) {
 }
 
 void main() {
+  // A hovering car fits the screen by itself (carFit): the picture behind it just covers it.
+  float fit = uHover > 0.0 ? 0.0 : uFit;
   // ---- Framing ----
   // Size of the screen in image UV: cover the screen, zoomed in by uZoom.
   vec2 win = uCover / uZoom;
@@ -1003,7 +1239,8 @@ void main() {
   vec2 keepHi = min(uSubject.zw + shift, 1.0);
   // Zoom out until that fits.
   vec2 need = keepHi - keepLo;
-  win *= mix(1.0, max(1.0, max(need.x / win.x, need.y / win.y)), uFit);
+  win *= mix(1.0, max(1.0, max(need.x / win.x, need.y / win.y)), fit);
+  float carSize = carFit(win.x);
   win /= uUnlock;
   vec2 halfSize = 0.5 * win;
   // Centre on the focus point, but keep `shift` of image past the screen edges when there's room.
@@ -1014,7 +1251,7 @@ void main() {
   vec2 lo = keepHi - halfSize;
   vec2 hi = keepLo + halfSize;
   vec2 keep = mix(clamp(center, min(lo, hi), max(lo, hi)), 0.5 * (keepLo + keepHi), step(hi, lo));
-  center = mix(center, keep, uFit);
+  center = mix(center, keep, fit);
   vec2 base = (vUv - 0.5) * win + center;
   vec2 k = uOffset * uMovement; // shift per unit of (depth - uFocusDepth)
   // Unlock zoom in depth: while it settles, near things are a little larger than far ones too,
@@ -1028,6 +1265,39 @@ void main() {
 
   float depth = texture2D(uDepth, uv).r;
 
+  // ---- Hovering car: marched again at its own pose, over a background without it ----
+  float car = 0.0;
+  vec2 carBase = base;
+  if (uHover > 0.0) {
+    carBase = carPoint(base, k, carSize);
+    vec2 f = abs(carBase + k * (CAR_DEPTH - uFocusDepth) - uCarArea.xy) / max(uCarArea.zw, 0.001);
+    if (max(f.x, f.y) < 1.2) {
+      float carGap;
+      vec2 carBehind;
+      vec2 carUv = parallaxUv(carBase, k, carGap, carBehind);
+      float carDepth = texture2D(uDepth, carUv).r;
+      car = carMask(carUv, carDepth);
+      if (car > 0.5) {
+        uv = carUv;
+        depth = carDepth;
+        gap = carGap;
+        behind = carBehind;
+      }
+    }
+    float plate = carPlate(uv);
+    if (car < 0.5 && plate > gap) {
+      gap = plate;
+      behind = uv;
+    }
+    if (car < 0.5 && carNear(uv) > 0.5) {
+      // Where it was in the picture, and isn't now.
+      depth = carBehind(base);
+      behind = base + k * (depth - uFocusDepth);
+      uv = behind;
+      gap = 1.0;
+    }
+  }
+
   // ---- Moving parts of the picture: where to read the image ----
   // uvA, or for spin and fall a cross-fade of uvA and uvB (by mixB).
   vec2 uvA = uv;
@@ -1036,7 +1306,9 @@ void main() {
   float rippleMask = 0.0;
   float foam = 0.0;
   vec4 pane = vec4(0.0); // rain on glass: read offset, coverage, shade
-  if (uRipple + uDrift + uSpin + uFall + uGlass + uWind > 0.0) {
+  float rings = uRings[0].w + uRings[1].w + uRings[2].w + uRings[3].w + uRings[4].w + uRings[5].w;
+  float crest = 0.0; // rings on wet ground: how much they catch the light
+  if (uRipple + uDrift + uSpin + uFall + uGlass + uWind + rings > 0.0) {
     vec2 shift = vec2(0.0);
     // The picture as it is here, for the masks below.
     vec3 plain = texture2D(uImage, uv).rgb;
@@ -1079,6 +1351,11 @@ void main() {
       pane = glassDrops(base + k * (GLASS_DEPTH - uFocusDepth)) * area * min(uGlass * 1.5, 1.0);
       shift += pane.xy;
     }
+    if (rings > 0.0) {
+      vec3 ring = puddleRings(uv, depth);
+      shift += ring.xy;
+      crest = ring.z;
+    }
     uvA += shift;
     uvB += shift;
   }
@@ -1098,10 +1375,16 @@ void main() {
     color = mix(color, back, gap);
   }
 
+  // Boost: the city rushes past, the car stays sharp.
+  float rush = uHover > 0.0 ? boostRush() : 0.0;
+  if (rush > 0.0) {
+    color = mix(color, boostBlur(uv, rush), (1.0 - car) * smoothstep(0.0, 0.1, rush));
+  }
+
   // Past the image edge (smart fit, or a zoom too low for the movement): blurred fill,
   // treated as far away so the near-object effects skip it.
   float outside = max(max(-uv.x, uv.x - 1.0), max(-uv.y, uv.y - 1.0));
-  float feather = EDGE_FEATHER * uFit;
+  float feather = EDGE_FEATHER * fit;
   if (outside > -feather) {
     // (smoothstep needs edge0 < edge1, so no feather in cover mode)
     float t = feather > 0.0 ? smoothstep(-feather, feather, outside) : 1.0;
@@ -1134,6 +1417,13 @@ void main() {
   if (uRipple > 0.0) {
     float glitter = noise(vec2(uv.x * 90.0, uv.y * 400.0) + vec2(uTime * 1.3, -uTime * 2.0));
     color *= 1.0 + rippleMask * smoothstep(0.35, 0.8, luma) * (glitter - 0.4) * 0.9 * uRipple;
+  }
+
+  // ---- Rings on wet ground: crests catch the lights around, troughs lose them ----
+  if (rings > 0.0) {
+    vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+    color *= 1.0 + 0.6 * max(crest, -1.0) * step(crest, 0.0);
+    color += (color * 1.1 + around * 1.1 + vec3(0.1, 0.13, 0.2)) * max(crest, 0.0);
   }
 
   // ---- Fall: streaks of foam running down the falling water ----
@@ -1196,10 +1486,26 @@ void main() {
     color *= 1.0 + (warm * 0.25 + warmAround * 0.08) * (flame - 0.5) * lit;
   }
 
+  // ---- Hovering car: paint, engine and boost ----
+  if (uHover > 0.0) {
+    color = mix(color, carSurface(color, uv), car);
+    color += carGlow(carBase, k) * uHover;
+    if (rush > 0.0) color += boostLight(uv, rush) * (1.0 - 0.9 * car);
+  }
+
+  // ---- Lantern: put out or lit by a tap ----
+  float own = 0.0;
+  if (uLantern.x > 0.0) {
+    float reach = lanternReach(uv, depth);
+    color = lanternLight(color, reach);
+    own = reach * uLantern.x * (1.0 - clamp(uLantern.y, 0.0, 1.0));
+    luma = mix(luma, dot(color, vec3(0.299, 0.587, 0.114)), clamp(uLantern.y, 0.0, 1.0));
+  }
+
   // ---- Power: an overcharge, then a blackout (before the fog, which takes the scene's colours) ----
   float lit = 1.0;
   if (uPower.x + uPower.y > 0.0) {
-    vec4 power = cityPower(color, uv, depth, neon, luma);
+    vec4 power = cityPower(color, uv, depth, neon, luma, own);
     color = power.rgb;
     lit = power.a;
   }

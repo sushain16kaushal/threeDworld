@@ -42,7 +42,8 @@ const parallaxShift = (c: WallpaperConfig) => c.movement * Math.max(clamp(c.focu
  */
 export function cropWindow(screenAspect: number, imageAspect: number, config: WallpaperConfig, unlock = 1) {
   const c = cover(screenAspect, imageAspect);
-  const smart = config.fit === "smart";
+  // A hovering car shrinks to fit the screen by itself (carFit in the shader): the picture just covers it.
+  const smart = config.fit === "smart" && !(config.hover > 0);
   const [sx0, sy0, sx1, sy1] = config.subject;
   const shift = parallaxShift(config); // largest parallax shift, either direction
 

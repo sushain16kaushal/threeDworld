@@ -290,6 +290,30 @@ async function inpaint(session, rgb, mask, w, h) {
   return runs;
 }
 
+/**
+ * A hovering car (config "hover") is drawn as its own layer, smaller on narrow screens, so all of it has to
+ * go from the background: its soft outline and shadow (HOVER_GROW px more), and the light its thrusters (the
+ * first three of config "carLights") throw on the air below them.
+ */
+const HOVER_GROW = 8;
+const THRUSTER_GLOW = { x: 0.12, y: 0.05, down: 0.012 }; // radii and offset, as shares of the image
+function maskHoverCar(mask, w, h, config) {
+  const [x0, y0, x1, y1] = config.carArea;
+  const grown = grow(mask, w, h, HOVER_GROW);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w, v = (y + 0.5) / h;
+      const inBox = u > x0 - 0.02 && u < x1 + 0.02 && v > y0 && v < y1 + 0.02;
+      let on = inBox && grown[y * w + x];
+      for (let i = 0; i < 3; i++) {
+        const dx = (u - config.carLights[i * 2]) / THRUSTER_GLOW.x;
+        const dy = (v - config.carLights[i * 2 + 1] - THRUSTER_GLOW.down) / THRUSTER_GLOW.y;
+        on ||= dx * dx + dy * dy < 1;
+      }
+      if (on) mask[y * w + x] = 1;
+    }
+}
+
 async function makeBackground(session, id) {
   const dir = path.join(PACKS_DIR, id);
   const imagePath = path.join(dir, "image.webp");
@@ -319,6 +343,8 @@ async function makeBackground(session, id) {
   for (let i = 0; i < mask.length; i++) mask[i] = d[i] - far[i] > MIN_STEP ? 1 : 0;
   mask = grow(mask, w, h, GROW);
   fillNearHoles(mask, d, reachableDepth(d, w, h, REACH_X * HOLE_REACH * w, REACH_Y * HOLE_REACH * h), w, h);
+  const config = JSON.parse(await readFile(path.join(dir, "config.json"), "utf8").catch(() => "{}"));
+  if (config.hover > 0) maskHoverCar(mask, w, h, config);
   let painted = 0;
   for (const m of mask) painted += m;
   const maskImg = Buffer.from(mask.map((m) => m * 255));

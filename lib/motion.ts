@@ -130,6 +130,29 @@ export type WallpaperConfig = {
   overcharge: number;
   /** What `overcharge` powers, [x0, y0, x1, y1] (0..1, top-left origin). Leave the sky out. */
   powerArea: [number, number, number, number];
+  /** Above 0, a tap on the lantern in lanternArea puts it out, with its light on what's around it (this much of it); another lights it. */
+  lantern: number;
+  /** The lantern, [x0, y0, x1, y1] (0..1, top-left origin): the box around it. */
+  lanternArea: [number, number, number, number];
+  /** Above 0, a finger on the wet ground in puddleArea makes ripples (this strong) that bend the reflections. */
+  puddles: number;
+  /** The wet ground, [x0, y0, x1, y1] (0..1, top-left origin). Its top must be the horizon: the rings' perspective comes from it. */
+  puddleArea: [number, number, number, number];
+  /**
+   * The vehicle in carArea floats and leans with the tilt (this strongly), as a layer of its own over the
+   * background layer (needs bg.webp). engine, boost and paint need it above 0. Animates constantly.
+   */
+  hover: number;
+  /** The vehicle, [x0, y0, x1, y1] (0..1, top-left origin): the box right around it. */
+  carArea: [number, number, number, number];
+  /** Its lights, x, y each (0..1, top-left origin): three thrusters, then two headlights. */
+  carLights: number[];
+  /** Above 0, a tap on the vehicle starts its engine, another puts it to sleep. */
+  engine: number;
+  /** Above 0, holding charges a boost (this strong); letting go sends the city rushing past. */
+  boost: number;
+  /** Above 0, a swipe over the vehicle gives it the next colour. */
+  paint: number;
   /**
    * Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off.
    * It has depth too: near things start a little larger than far ones (UNLOCK_DEPTH in the shader).
@@ -204,6 +227,16 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   drone: 0,
   overcharge: 0,
   powerArea: [0, 0.2, 1, 1],
+  lantern: 0,
+  lanternArea: [0.35, 0.3, 0.65, 0.5],
+  puddles: 0,
+  puddleArea: [0, 0.6, 1, 1],
+  hover: 0,
+  carArea: [0.1, 0.4, 0.9, 0.7],
+  carLights: [0.2, 0.65, 0.5, 0.7, 0.8, 0.65, 0.4, 0.6, 0.7, 0.6],
+  engine: 0,
+  boost: 0,
+  paint: 0,
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,

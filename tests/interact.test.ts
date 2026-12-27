@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  BOOST_SECONDS, CAR_DEPTH, PAINTS, PAINT_SECONDS,
+  LANTERN_CATCH, LANTERN_OUT, MAX_RINGS, PUDDLE_NEAR, RING_LIFE,
   CHARGE_MS, DRONE_DEPTH, DRONE_IN, DRONE_OUT, DRONE_STAY, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, HOLD_MS,
   MIST_DEPTH, OUTAGE_SECONDS, OVERCHARGE_MS, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
   clockHands, fireworksNow, touchToImage,
 } from "@/lib/interact";
+import { cropWindow } from "@/lib/crop";
 import { DEFAULT_CONFIG } from "@/lib/motion";
 
 const at = (t: TouchEffects, x: number, y: number) => t.wipe[Math.floor(y * WIPE_H) * WIPE_W + Math.floor(x * WIPE_W)];
@@ -138,6 +141,172 @@ describe("one finger: swipe, tap or hold", () => {
     t.up(50);
     t.update(0.02, 100);
     expect(t.drone).toBeNull();
+  });
+});
+
+describe("lantern and puddles", () => {
+  const c = {
+    ...DEFAULT_CONFIG, overcharge: 1, drone: 1, lantern: 1, puddles: 1,
+    lanternArea: [0.2, 0.1, 0.4, 0.4] as [number, number, number, number],
+  };
+  /** A finger on the image point (x, y from the top), whatever the depth. */
+  const p = (x: number, y: number) => [{ x, y: y * 2 }, () => ({ x, y: 1 - y })] as const;
+  const live = (t: TouchEffects) => t.rings.filter((r) => r.strength > 0);
+  const tap = (t: TouchEffects, x: number, y: number) => {
+    t.down(...p(x, y), c, 0);
+    t.up(50);
+  };
+
+  it("a tap on the lantern puts it out, another lights it, and no drone comes", () => {
+    const t = new TouchEffects();
+    tap(t, 0.3, 0.25);
+    t.update(LANTERN_OUT + 0.1, 100);
+    expect(t.lanternOut).toBe(1);
+    expect(t.drone).toBeNull();
+    tap(t, 0.3, 0.25);
+    t.update(LANTERN_CATCH / 2, 200);
+    expect(t.lanternOut).toBeLessThan(1);
+    t.update(LANTERN_CATCH, 300);
+    expect(t.lanternOut).toBe(0);
+    expect(live(t)).toHaveLength(0);
+  });
+
+  it("a tap elsewhere, a swipe or a hold leaves the lantern alone", () => {
+    const t = new TouchEffects();
+    tap(t, 0.7, 0.25);
+    t.down(...p(0.3, 0.25), c, 0);
+    t.move(...p(0.38, 0.25), c);
+    t.up(100);
+    t.down(...p(0.3, 0.25), c, 0);
+    t.update(0.02, HOLD_MS + 100);
+    t.up(HOLD_MS + 100);
+    t.update(2, 9000);
+    expect(t.lanternOut).toBe(0);
+  });
+
+  it("a touch on the ground makes a ring there, which fades; a swipe leaves a trail", () => {
+    const t = new TouchEffects();
+    tap(t, 0.5, 0.8);
+    expect(live(t)).toHaveLength(1);
+    expect(t.rings[0]).toMatchObject({ x: 0.5, age: 0, strength: 1 });
+    expect(t.rings[0].y).toBeCloseTo(0.2);
+    t.update(RING_LIFE + 0.1, 100);
+    expect(live(t)).toHaveLength(0);
+    t.down(...p(0.1, 0.8), c, 0);
+    for (let x = 0.12; x < 0.95; x += 0.02) t.move(...p(x, 0.8), c);
+    expect(live(t)).toHaveLength(MAX_RINGS);
+  });
+
+  it("no rings above the ground, or while holding", () => {
+    const t = new TouchEffects();
+    tap(t, 0.5, 0.5);
+    tap(t, 0.5, 0.61); // on the horizon
+    expect(live(t)).toHaveLength(0);
+    t.down(...p(0.5, 0.8), c, 0);
+    t.update(0.02, HOLD_MS + 100);
+    t.move(...p(0.9, 0.8), c);
+    expect(live(t)).toHaveLength(1);
+  });
+
+  it("another wallpaper starts fresh", () => {
+    const t = new TouchEffects();
+    tap(t, 0.3, 0.25);
+    tap(t, 0.5, 0.8);
+    t.wipeTo({ x: 0.5, y: 0.5 });
+    t.update(1, 100);
+    t.reset();
+    expect(t.update(0.02, 200)).toBe(true);
+    expect(t.lanternOut).toBe(0);
+    expect(live(t)).toHaveLength(0);
+    expect(t.wipe.every((v) => v === 0)).toBe(true);
+  });
+
+  it("the constants match the shader", () => {
+    const shader = readFileSync("public/shaders/parallax.frag", "utf8");
+    expect(shader).toContain(`RING_LIFE = ${RING_LIFE.toFixed(1)};`);
+    expect(shader).toContain(`PUDDLE_NEAR = ${PUDDLE_NEAR};`);
+    expect(shader).toContain(`uniform vec4 uRings[${MAX_RINGS}];`);
+  });
+});
+
+describe("hovering car", () => {
+  const c = { ...DEFAULT_CONFIG, hover: 1, engine: 1, boost: 1, paint: 1, carArea: [0.1, 0.4, 0.9, 0.7] as [number, number, number, number] };
+  const p = (x: number, y: number) => [{ x, y: y * 2 }, () => ({ x, y: 1 - y })] as const;
+  const still = { x: 0, y: 0 };
+  const run = (t: TouchEffects, from: number, seconds: number, config = c) => {
+    for (let ms = 0; ms < seconds * 1000; ms += 20) {
+      t.update(0.02, from + ms);
+      t.updateCar(0.02, from + ms, still, config);
+    }
+  };
+  const tap = (t: TouchEffects, y: number) => {
+    t.down(...p(0.5, y), c, 0);
+    t.up(50);
+  };
+
+  it("a tap starts the engine, another puts it to sleep; a tap beside it does nothing", () => {
+    const t = new TouchEffects();
+    tap(t, 0.2);
+    run(t, 100, 1);
+    expect(t.car.engine).toBe(0);
+    tap(t, 0.5);
+    run(t, 100, 5);
+    expect(t.car.engine).toBeCloseTo(0.6, 2);
+    expect(t.car.headlights).toBe(t.car.engine);
+    tap(t, 0.5);
+    run(t, 100, 2);
+    expect(t.car.engine).toBe(-1);
+  });
+
+  it("a swipe over the car paints it once, in its direction, through all colours and back", () => {
+    const t = new TouchEffects();
+    for (let n = 1; n <= PAINTS + 1; n++) {
+      t.down(...p(0.7, 0.5), c, 0);
+      for (const x of [0.6, 0.5, 0.3]) t.move(...p(x, 0.5), c);
+      t.up(200);
+      expect(t.car.paint).toBe(n % (PAINTS + 1));
+      expect(t.car).toMatchObject({ spread: 0, direction: -1, engine: 0 });
+    }
+    run(t, 0, PAINT_SECONDS + 0.1);
+    expect(t.car.spread).toBe(1);
+    t.down(...p(0.3, 0.2), c, 0);
+    t.move(...p(0.8, 0.2), c);
+    expect(t.car.paint).toBe(0);
+  });
+
+  it("a hold charges and boosts when let go, without a blackout; cancelled, it settles", () => {
+    for (const end of ["up", "cancel"] as const) {
+      const t = new TouchEffects();
+      t.down(...p(0.5, 0.2), c, 0);
+      run(t, 0, (HOLD_MS + OVERCHARGE_MS) / 1000 + 0.1);
+      expect(t.car.charge).toBe(1);
+      t[end](2500);
+      expect(t.car.boost).toBe(end === "up" ? 1 : 0);
+      expect(t.power).toEqual({ charge: 0, outage: 0 });
+      run(t, 2500, BOOST_SECONDS + 0.1);
+      expect(t.car).toMatchObject({ charge: 0, boost: 0 });
+      expect(t.car.grow).toBeCloseTo(0);
+    }
+  });
+
+  it("the picture covers the screen, with no blurred bands, whatever `fit` says", () => {
+    const wide = { ...c, fit: "smart" as const, subject: [0, 0.4, 1, 1] as [number, number, number, number] };
+    const { view } = cropWindow(9 / 20, 941 / 1672, wide);
+    expect(view.y).toBeGreaterThan(0);
+    expect(view.y + view.h).toBeLessThan(1);
+    expect(cropWindow(9 / 20, 941 / 1672, { ...wide, hover: 0 }).view.h).toBeGreaterThan(1);
+  });
+
+  it("does nothing without hover, and its constants match the shader", () => {
+    const t = new TouchEffects();
+    const off = { ...c, hover: 0 };
+    t.down(...p(0.5, 0.5), off, 0);
+    t.up(50);
+    run(t, 0, 1, off);
+    expect(t.car.engine).toBe(0);
+    const shader = readFileSync("public/shaders/parallax.frag", "utf8");
+    expect(shader).toContain(`CAR_DEPTH = ${CAR_DEPTH};`);
+    expect(shader).toContain(`1..${PAINTS} = carTint`);
   });
 });
 

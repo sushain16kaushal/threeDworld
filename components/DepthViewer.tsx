@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   MAX_BURSTS,
+  MAX_RINGS,
   TouchEffects,
   WIPE_H,
   WIPE_W,
   clockHands,
   fireworksNow,
+  hasTouch,
   touchToImage,
 } from "@/lib/interact";
 import { unlockZoomFactor, type MotionController, type WallpaperConfig } from "@/lib/motion";
@@ -242,6 +244,16 @@ export default function DepthViewer({
       uDrone: { value: new THREE.Vector4() },
       uPower: { value: new THREE.Vector2() },
       uPowerArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uLantern: { value: new THREE.Vector2() },
+      uLanternArea: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.1) },
+      uRings: { value: Array.from({ length: MAX_RINGS }, () => new THREE.Vector4()) },
+      uPuddleArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uHover: { value: 0 },
+      uCarArea: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.1) },
+      uCar: { value: new THREE.Vector4() },
+      uDrive: { value: new THREE.Vector4() },
+      uPaint: { value: new THREE.Vector4() },
+      uCarLights: { value: Array.from({ length: 5 }, () => new THREE.Vector2()) },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -359,6 +371,23 @@ export default function DepthViewer({
       else uniforms.uDrone.value.set(0, 0, 0, 0);
       uniforms.uPower.value.set(power.charge * fx, power.outage * fx);
       uniforms.uPowerArea.value.set(cfg.powerArea[0], 1 - cfg.powerArea[3], cfg.powerArea[2], 1 - cfg.powerArea[1]);
+      uniforms.uLantern.value.set(cfg.lantern * fx, touch.lanternOut);
+      const [lx0, ly0, lx1, ly1] = cfg.lanternArea;
+      uniforms.uLanternArea.value.set((lx0 + lx1) / 2, 1 - (ly0 + ly1) / 2, (lx1 - lx0) / 2, (ly1 - ly0) / 2);
+      touch.rings.forEach((r, i) => uniforms.uRings.value[i].set(r.x, r.y, r.age, r.strength * cfg.puddles * fx));
+      uniforms.uPuddleArea.value.set(cfg.puddleArea[0], 1 - cfg.puddleArea[3], cfg.puddleArea[2], 1 - cfg.puddleArea[1]);
+      // Without a background layer there's nothing to show behind the car.
+      uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
+      if (cfg.hover > 0) {
+        touch.updateCar(dt, now, offset, cfg);
+        const { car } = touch;
+        const [ax0, ay0, ax1, ay1] = cfg.carArea;
+        uniforms.uCarArea.value.set((ax0 + ax1) / 2, 1 - (ay0 + ay1) / 2, (ax1 - ax0) / 2, (ay1 - ay0) / 2);
+        uniforms.uCar.value.set(car.x, car.y, car.roll, car.grow);
+        uniforms.uDrive.value.set(car.engine, car.headlights, car.charge * cfg.boost, car.boost * cfg.boost);
+        uniforms.uPaint.value.set(car.paintFrom, car.paint, car.spread, car.direction);
+        uniforms.uCarLights.value.forEach((v, i) => v.set(cfg.carLights[i * 2], 1 - cfg.carLights[i * 2 + 1]));
+      }
       offsetRef.current = { x: offset.x, y: offset.y };
       uniforms.uStress.value = stressRef.current ? 1 : 0;
 
@@ -410,6 +439,7 @@ export default function DepthViewer({
         const old = texturesRef.current;
         const blur = makeBlurTexture(image.image as HTMLImageElement);
         texturesRef.current = { image, depth, blur, bg, aspect: imageAspect };
+        touch.reset(); // a lantern put out, or an outage, stays with its own wallpaper
         shownAtRef.current = performance.now(); // play the unlock zoom for each new wallpaper
         old?.image.dispose();
         old?.blur.dispose();
@@ -425,7 +455,7 @@ export default function DepthViewer({
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, depthUrl, bgUrl, imageAspect]);
+  }, [imageUrl, depthUrl, bgUrl, imageAspect, touch]);
 
   // ---- Video loop: plays in place of the image once it has a frame ----
   useEffect(() => {
@@ -479,7 +509,7 @@ export default function DepthViewer({
     [],
   );
 
-  // ---- Touch: frost, fireworks, mist, drone, overcharge (finger, or the mouse with its button down) ----
+  // ---- Touch: frost, fireworks, mist, drone, overcharge, lantern, puddles, car (finger, or the mouse with its button down) ----
   const touchPoint = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const sx = (e.clientX - r.left) / r.width;
@@ -491,7 +521,7 @@ export default function DepthViewer({
     };
   };
   const interactions =
-    config.frost > 0 || config.fireworks > 0 || config.mist > 0 || config.drone > 0 || config.overcharge > 0
+    hasTouch(config)
       ? {
           onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
             if (!e.isPrimary || e.button !== 0) return;
