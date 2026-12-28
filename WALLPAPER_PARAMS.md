@@ -99,11 +99,14 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `touchGlow` | `0` | 0 – 1 | **Touch:** a light follows the finger and shines on the surfaces around it |
 | `wake` | `0` | 0 – 1 | **Drag:** the water follows the finger and ripples around it |
 | `dayNight` | `0` | 0 – 1 | **Swipe:** down or left turns a sunset picture into night, up or right into day. It stays there until the next swipe or another wallpaper. The sun is at `flareAt`. Needs `bg.webp` |
-| `horizon` | `0.5` | 0 – 1 | Where the sky ends for `dayNight`, `aurora` and `blizzard`, from the top |
-| `breath` | `0` | 0 – 1 | **Hold:** the glass in `frostArea` mists over from the finger, which then draws in it. Needs `frost` |
+| `horizon` | `0.5` | 0 – 1 | Where the sky ends for `dayNight` and `blizzard`, from the top |
 | `timeStop` | `0` | 0 – 1 | **Hold:** the snow and the second hand stop; letting go, they rush on and the clock in `clockArea` glows. A tap stops them for about 3 s. Needs `snow` |
-| `aurora` | `0` | 0 – 1 | **Swipe:** northern lights where the finger went, mirrored in `auroraArea` |
-| `auroraArea` | `[0, 0.7, 1, 0.9]` | 4 × 0 – 1 | The lake that mirrors them (preview: Draw lake) |
+| `skyLanterns` | `0` | 0 – 1 | **Tap:** a paper lantern rises from the far shore of `lakeArea` up to the finger; after a whole `starHeart`, a crowd. **Animates constantly** (a few always drift) |
+| `starHeart` | `0` | 0 – 1 | **Hold (1.5 s):** stars join into a heart at `heartAt`; let go and it beats, then the stars fall |
+| `heartAt` | `[0.5, 0.27]` | 2 × 0 – 1 | Middle of the heart (preview: Place heart) |
+| `villageLights` | `0` | 0 – 1 | **Tap the tree** at `treeAt`: the warm lights go out and come back from the tree, house by house |
+| `treeAt` | `[0.7, 0.65]` | 2 × 0 – 1 | Middle of the lit tree (preview: Place tree) |
+| `lakeArea` | `[0, 0.7, 1, 0.9]` | 4 × 0 – 1 | The lake that mirrors the lanterns and the heart (preview: Draw lake) |
 | `countdown` | `0` | 0 – 1 | **Hold:** the lights in `powerArea` fill from the bottom up; letting go fires a volley. Needs `fireworks` |
 | `blizzard` | `0` | 0 – 1 | **Swipe:** a snowstorm hides the view and settles into a starry sky. Use a big `wipeRadius` |
 | `sleigh` | `0` | 0 – 1 | **Tap the moon** at `flareAt`: a sleigh flies past it with gold dust |
@@ -118,8 +121,8 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `burstChargeMs` | `1500` | 100 – 10000 | Holding this long gives the biggest burst |
 | `touchDepth` | `0.5` | 0 – 1 | Layer of `touchGlow` and `wake` |
 
-A pack with `fireworks` or `midnight` keeps `burstDepth`, `burstRiseSec` and `burstLifeSec` at their defaults. With `timeStop` too
-(`winter-clocktower`), `burstRiseSec` is 0 and `burstLifeSec` at least 3.1: a tap's firework then climbs before it bursts.
+A pack with `fireworks` or `midnight` keeps `burstDepth`, `burstRiseSec` and `burstLifeSec` at their defaults. With `timeStop` or `skyLanterns` too
+(`winter-clocktower`, `winter-couple`), `burstRiseSec` is 0 and `burstLifeSec` at least 3.1: a tap's firework then climbs before it bursts.
 
 ### Intro animation
 | Parameter | Default | Range | What it does |
@@ -223,10 +226,10 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · tapRipple 1 · wake 0.8 |
 | Winter Cabin | sheen 0.3 | fog 0.2 · flicker 0.4 · snow 0.7 · smoke 1 · blizzard 1 |
 | Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 · timeStop 1 |
-| Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · midnight 1 · aurora 1 |
+| Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · midnight 1 · skyLanterns 1 · starHeart 1 · villageLights 1 |
 | Winter Santa | none | fog 0.2 · flicker 0.5 · snow 0.9 · smoke 1 · sleigh 1 |
 | Winter Skyline | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.7 · snow 0.6 · fireworks 1 · countdown 1 |
-| Winter Window | sheen 0.3 · light 0.6 | fog 0.2 · flicker 0.8 · snow 0.9 · frost 1 · lantern 1 · breath 1 |
+| Winter Window | sheen 0.3 · light 0.6 | fog 0.2 · flicker 0.8 · snow 0.9 · frost 1 · lantern 1 |
 
 ### Framing per wallpaper
 
@@ -557,11 +560,13 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 
 ### Winter pack
 
-Their settings are in the tables of section 2. Areas: `winter-window` frostArea `[0.1, 0.08, 0.9, 0.73]`, snowFront `0.3`; `winter-clocktower` clockArea `[0.347, 0.474, 0.661, 0.629]`; `winter-couple` auroraArea `[0, 0.685, 1, 0.83]`; chimneys (smokeAt): `winter-santa` `[0.485, 0.503]`, `winter-cabin` `[0.7, 0.497]`.
+Their settings are in the tables of section 2. Areas: `winter-window` frostArea `[0.1, 0.08, 0.9, 0.73]`, snowFront `0.3`; `winter-clocktower` clockArea `[0.347, 0.474, 0.661, 0.629]`; `winter-couple` lakeArea `[0, 0.685, 1, 0.83]`, heartAt `[0.47, 0.29]`, treeAt `[0.7, 0.661]`; chimneys (smokeAt): `winter-santa` `[0.485, 0.503]`, `winter-cabin` `[0.7, 0.497]`.
 
 - **`winter-santa`: don't run `npm run bg -- --force` on it.** Its `bg.webp` is made by hand: Santa hides behind the
   chimney in it (source: `images/layers/winter-santa-bg.png`) and shows only when you tilt. autoSway is off so he isn't
   given away. `light`, `sheen` and `stars` are off: they would shade him like the chimney's edge (`stars` only in apps with the shader from before 24 December 2026).
+- **`winter-couple`:** its `image.webp` is the source picture at 1.5 times the size, sharpened (887 × 1774 looked soft on phones).
+  `npm run depth -- --force` would put the small one back.
 - **`winter-skyline`:** its depth map was made with `npm run depth -- --only winter-skyline --far-lift 0.08`. Without the
   lift the towers are as far as the sky, and fireworks show in front of them.
 

@@ -278,14 +278,17 @@ export default function DepthViewer({
       uDayNight: { value: 0 },
       uHorizon: { value: 0.5 },
       uTimeOfDay: { value: 0 },
-      uBreath: { value: 0 },
       uTimeStop: { value: 0 },
-      uAurora: { value: 0 },
+      uSkyLanterns: { value: 0 },
+      uStarHeart: { value: 0 },
+      uVillageLights: { value: 0 },
+      uHeartAt: { value: new THREE.Vector2(0.5, 0.73) },
+      uTreeAt: { value: new THREE.Vector2(0.7, 0.35) },
       uCountdown: { value: 0 },
       uBlizzard: { value: 0 },
       uSleigh: { value: 0 },
       uSmoke: { value: 0 },
-      uAuroraArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uLakeArea: { value: new THREE.Vector4(0, 0, 1, 1) },
       uSmokeAt: { value: new THREE.Vector2(0.5, 0.5) },
       uStress: { value: 0 },
     };
@@ -455,14 +458,17 @@ export default function DepthViewer({
       uniforms.uDayNight.value = cfg.dayNight * fx;
       uniforms.uHorizon.value = cfg.horizon;
       uniforms.uTimeOfDay.value = touch.timeOfDay;
-      uniforms.uBreath.value = cfg.breath * fx;
       uniforms.uTimeStop.value = cfg.timeStop * fx;
-      uniforms.uAurora.value = cfg.aurora * fx;
+      uniforms.uSkyLanterns.value = cfg.skyLanterns * fx;
+      uniforms.uStarHeart.value = cfg.starHeart * fx;
+      uniforms.uVillageLights.value = cfg.villageLights * fx;
+      uniforms.uHeartAt.value.set(cfg.heartAt[0], 1 - cfg.heartAt[1]);
+      uniforms.uTreeAt.value.set(cfg.treeAt[0], 1 - cfg.treeAt[1]);
       uniforms.uCountdown.value = cfg.countdown * fx;
       uniforms.uBlizzard.value = cfg.blizzard * fx;
       uniforms.uSleigh.value = cfg.sleigh * fx;
       uniforms.uSmoke.value = cfg.smoke * fx;
-      uniforms.uAuroraArea.value.set(cfg.auroraArea[0], 1 - cfg.auroraArea[3], cfg.auroraArea[2], 1 - cfg.auroraArea[1]);
+      uniforms.uLakeArea.value.set(cfg.lakeArea[0], 1 - cfg.lakeArea[3], cfg.lakeArea[2], 1 - cfg.lakeArea[1]);
       uniforms.uSmokeAt.value.set(cfg.smokeAt[0], 1 - cfg.smokeAt[1]);
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;

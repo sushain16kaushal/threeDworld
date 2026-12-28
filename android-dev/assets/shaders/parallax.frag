@@ -127,9 +127,10 @@
 //   uTrail      config.json "trail":      uWipe as a trail of glowing stardust
 //   uTouchGlow  config.json "touchGlow":  a light at uTouch that shines on the surfaces around it
 //   uWake       config.json "wake":       water dragged along and rippling around uTouch
-//   uBreath     config.json "breath":     holding (uBursts) fogs up the frosted window, a finger draws in it (uWipe)
 //   uTimeStop   config.json "timeStop":   the snow hangs still while a finger is down (uTouch), or a while after a tap (uBursts)
-//   uAurora     config.json "aurora":     northern lights where a finger drew them (uWipe), mirrored in uAuroraArea
+//   uSkyLanterns, uStarHeart, uVillageLights   config.json, same names (uBursts): a tap sends a paper lantern up from the
+//               village at the lake (uLakeArea); holding joins stars into a heart at uHeartAt; a tap on the tree at uTreeAt
+//               lights the village house by house
 //   uCountdown  config.json "countdown":  holding (uBursts) fills the lights in uPowerArea from the bottom, then fireworks
 //   uBlizzard   config.json "blizzard":   a drag (uWipe) whips up a storm that dies down to a starry sky above uHorizon
 //   uSleigh     config.json "sleigh":     a tap on the moon at uFlareAt (uBursts): a sleigh flies past it
@@ -252,10 +253,13 @@ uniform float uWake;
 uniform float uDayNight;
 uniform float uHorizon;
 uniform float uTimeOfDay;
-uniform float uBreath;
 uniform float uTimeStop;
-uniform float uAurora;
-uniform vec4 uAuroraArea;
+uniform float uSkyLanterns;
+uniform float uStarHeart;
+uniform float uVillageLights;
+uniform vec2 uTreeAt;
+uniform vec2 uHeartAt;
+uniform vec4 uLakeArea;
 uniform float uCountdown;
 uniform float uBlizzard;
 uniform float uSleigh;
@@ -905,31 +909,11 @@ vec3 frostedGlass(vec3 color, vec2 uv, vec2 g, float depth) {
   float wiped = texture2D(uWipe, g).r;
   // The ice breaks the wiped edge up a little (never where nothing was wiped).
   float clear = smoothstep(0.2, 0.6, wiped + (0.6 * noise(q * 22.0) + 0.4 * noise(q * 55.0) - 0.5) * 0.45 * smoothstep(0.0, 0.2, wiped));
-  // With uBreath the middle of the pane is nearly clear, until someone breathes on it.
-  float cover = clamp((mix(0.62, 0.14, uBreath) + mix(0.38, 0.8, uBreath) * edge) * uFrost, 0.0, 1.0) * glass * (1.0 - clear);
-  float fog = 0.0;
-  if (uBreath > 0.0) {
-    for (int i = 0; i < 4; i++) {
-      vec4 b = uBursts[i];
-      if (b.w <= 0.0) continue;
-      float t = clamp(b.z / max(uBurstLifeSec, 0.001), 0.0, 1.0);
-      float warmth = b.z < 0.0 ? smoothstep(0.2, 0.95, -b.z) : smoothstep(0.95, 1.75, b.w);
-      vec2 d = (g - b.xy) * vec2(1.0, TALL);
-      // Dries from the outside in, unevenly.
-      float reach = (0.17 + 0.3 * warmth) * (1.0 - 0.55 * t * t) + 0.06 * (warp - 0.5) + 0.02 * (noise(q * 40.0) - 0.5);
-      fog = max(fog, warmth * (1.0 - smoothstep(reach * 0.45, reach, length(d))) * (1.0 - t * t * t));
-    }
-    // A finger just drawn through it leaves its line; older ones fog over.
-    fog *= glass * uBreath * (1.0 - smoothstep(0.5, 0.75, wiped));
-    cover = max(cover, fog * 0.93);
-  }
+  float cover = clamp((0.62 + 0.38 * edge) * uFrost, 0.0, 1.0) * glass * (1.0 - clear);
   vec3 blurred = texture2D(uBlur, clamp(uv + (vec2(warp, grain) - 0.5) * 0.03, 0.0, 1.0)).rgb;
-  vec3 frosted = blurred * 0.85 + vec3(0.5, 0.64, 0.85) * (0.1 + 0.5 * ice * (0.35 + 0.65 * edge) * (1.0 - fog) + 0.3 * fog);
+  vec3 frosted = blurred * 0.85 + vec3(0.5, 0.64, 0.85) * (0.1 + 0.5 * ice * (0.35 + 0.65 * edge));
   color = mix(color, frosted, cover);
-  // Water pushed to the rim of the wiped patch catches the light.
-  float rim = clear * (1.0 - clear) * 4.0;
-  rim *= mix(1.0, max(fog, edge), uBreath);
-  return color + vec3(0.5, 0.62, 0.8) * rim * glass * uFrost * 0.22;
+  return color;
 }
 
 // ---- Mist (uMist) ----
@@ -1602,43 +1586,217 @@ vec3 bellWave(vec3 color, vec2 uv) {
   return color;
 }
 
-// ---- Northern lights (uAurora) ----
-// Curtains of light standing on the line the finger drew: green at the hem, violet above, in fine upright rays
-// that wander along the folds. Returns light. A faint one is always there.
-vec3 auroraLight(vec2 p) {
-  float t = uTime;
-  float fold = 0.05 * (noise(vec2(p.x * 3.0 + t * 0.08, t * 0.1)) - 0.5) + 0.02 * (noise(vec2(p.x * 9.0 - t * 0.15, 4.0)) - 0.5);
-  float hem = 0.0;
-  float high = 0.0;
-  for (int i = 0; i < 10; i++) {
-    float n = float(i) / 9.0;
-    float m = texture2D(uWipe, clamp(p - vec2(0.0, 0.19 * n + fold), 0.0, 1.0)).r;
-    m = m * m * (3.0 - 2.0 * m);
-    hem += m * (1.0 - n) * (1.0 - n);
-    high += m * n * (1.0 - n);
-  }
-  float idle = exp(-pow((p.y - 0.68 - 1.5 * fold - 0.05 * sin(p.x * 4.0 + 0.5)) * 11.0, 2.0)) * (0.35 + 0.65 * noise(vec2(p.x * 2.0 - t * 0.05, 9.0)));
-  hem = hem / 3.3 + 0.13 * idle;
-  high = high / 1.65 + 0.09 * idle;
-  float x = p.x + fold * 1.5;
-  float rays = 0.45 * noise(vec2(x * 38.0 + t * 0.35, p.y * 2.0 + t * 0.1)) + 0.35 * noise(vec2(x * 90.0 - t * 0.5, p.y * 3.0)) + 0.2;
-  rays *= 0.55 + 0.9 * smoothstep(0.25, 0.75, noise(vec2(x * 6.0 - t * 0.22, t * 0.13)));
-  return (vec3(0.12, 1.0, 0.5) * hem + vec3(0.1, 0.55, 0.75) * hem * high + vec3(0.62, 0.2, 0.95) * high) * rays * (0.3 + 0.7 * rays) * 1.4;
+// ---- Sky lanterns, the heart of stars, the village lights (uSkyLanterns, uStarHeart, uVillageLights) ----
+const float HEART_FULL = 1.85; // a burst this big was held until the heart was whole
+
+bool nearTree(vec2 p) {
+  return uVillageLights > 0.0 && length((p - uTreeAt) * vec2(1.0, TALL)) < 0.1;
 }
-vec3 northernLights(vec3 color, vec2 uv, vec2 sky, float depth) {
-  float above = smoothstep(1.0 - uHorizon - 0.015, 1.0 - uHorizon + 0.05, uv.y) * (1.0 - smoothstep(0.03, 0.08, depth));
-  if (above > 0.0) color += auroraLight(sky) * above * uAurora;
-  // In the lake: the same lights upside down, drawn out and blurred by the ice.
-  float lake = smoothstep(uAuroraArea.y, uAuroraArea.y + 0.05, uv.y) * (1.0 - smoothstep(uAuroraArea.w - 0.012, uAuroraArea.w, uv.y))
-             * (1.0 - smoothstep(0.35, 0.45, depth));
-  if (lake > 0.0) {
-    vec2 m = vec2(sky.x + 0.02 * (noise(vec2(uv.x * 20.0, uv.y * 260.0)) - 0.5), 1.0 - uHorizon + 0.06 + (uAuroraArea.w - uv.y) * 2.6);
-    color += auroraLight(m) * lake * uAurora * 0.32;
+
+// One paper lantern. d = from its middle, in texture widths, y up; size = its width; px = a pixel's width.
+// Returns its colour, times how much it covers in .a; the glow around it adds light only.
+vec4 paperLantern(vec2 d, float size, float seed, float px, float level) {
+  vec2 l = d / size;
+  if (abs(l.x) > 2.4 || abs(l.y) > 2.4) return vec4(0.0);
+  float flame = 0.88 + 0.12 * sin(uTime * (5.0 + 3.0 * hash(vec2(seed, 1.0))) + seed * 9.0) * sin(uTime * 3.1 + seed * 5.0);
+  float y = (l.y + 0.65) / 1.3; // 0 = the open bottom, 1 = the top
+  float top = max(y - 0.7, 0.0) / 0.3;
+  float wide = mix(0.33, 0.5, smoothstep(0.0, 0.7, y)) * sqrt(max(1.0 - top * top, 0.0));
+  float aa = 0.8 * px / size;
+  float body = smoothstep(wide + aa, wide - aa, abs(l.x)) * smoothstep(-aa, aa, y) * step(y, 1.0);
+  vec3 paper = mix(vec3(1.0, 0.7, 0.27), vec3(0.8, 0.24, 0.06), smoothstep(0.05, 1.0, y));
+  float across = abs(l.x) / max(wide, 0.01);
+  paper *= (1.0 - 0.35 * across * across) * (0.93 + 0.07 * cos(l.x / max(wide, 0.01) * 10.0)); // round, with seams
+  paper += vec3(0.8, 0.6, 0.3) * exp(-(l.x * l.x * 16.0 + (y - 0.12) * (y - 0.12) * 14.0));   // the flame behind it
+  paper *= mix(0.4, 1.0, smoothstep(0.035, 0.05 + aa, y));                                      // the ring it hangs on
+  float r2 = dot(l, l);
+  vec3 glow = vec3(1.0, 0.45, 0.13) * 0.26 * exp(-r2 * 1.9) * (1.0 - smoothstep(1.6, 2.4, sqrt(r2)));
+  return vec4((paper * body + glow * (1.0 - body)) * flame, body) * level;
+}
+
+// `over` drawn on top of `under` (both as paperLantern returns them).
+vec4 lanternOver(vec4 under, vec4 over) {
+  return vec4(under.rgb * (1.0 - over.a) + over.rgb, under.a + over.a - under.a * over.a);
+}
+
+// All lanterns over one point: a few that always drift, one per tap, and a crowd after a long hold.
+// They rise from the village (the lake's far shore) in three depths. `mirror` = seen in the lake.
+vec4 skyLanterns(vec2 base, vec2 k, float depth, float px) {
+  vec4 sum = vec4(0.0);
+  float shore = uLakeArea.w + 0.02;
+  for (int j = 0; j < 3; j++) {
+    float f = float(j);
+    float d = 0.1 + 0.09 * f;
+    float seen = 1.0 - smoothstep(d + 0.04, d + 0.08, depth);
+    if (seen <= 0.0) continue;
+    vec2 p = base + k * (d - uFocusDepth);
+    float cells = j == 0 ? 11.0 : (j == 1 ? 7.0 : 4.6);
+    float size = j == 0 ? 0.017 : (j == 1 ? 0.027 : 0.043);
+    float x = p.x * cells + 0.37 * f;
+    float c = floor(x);
+    float r = hash(vec2(c, 3.0 + f));
+    float r2 = hash(vec2(c, 23.0 + f));
+    float mid = 0.5 + 0.3 * (r2 - 0.5) + 0.09 * sin(uTime * (0.35 + 0.3 * r) + r * 40.0);
+    float dx = (fract(x) - mid) / cells;
+    vec4 one = vec4(0.0);
+    // Always a few, small ones far away.
+    if (j < 2 && r2 < 0.42) {
+      float t = fract(uTime * 0.025 + r);
+      float h = shore + t * 0.62;
+      one = paperLantern(vec2(dx, (p.y - h) * TALL), size * (0.62 - 0.2 * t), r, px, smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.75, 1.0, t)) * 0.9);
+    }
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      if (b.w < HEART_FULL || b.z <= 0.0) continue;
+      // Each column lets its own go, a little after its neighbours.
+      float t = b.z - 0.5 - 2.6 * hash(vec2(c + float(i) * 7.0, 41.0 + f));
+      if (t <= 0.0) continue;
+      float h = shore + (0.055 * t + 0.0035 * t * t) * (0.75 + 0.5 * r);
+      one = lanternOver(one, paperLantern(vec2(dx, (p.y - h) * TALL), size * (0.45 + 0.55 * smoothstep(0.0, 1.5, t)), r + float(i), px,
+                                          smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(uBurstLifeSec - 1.8, uBurstLifeSec - 0.1, b.z))));
+    }
+    sum = lanternOver(sum, one * seen);
   }
-  // The snow and the figures take a little of its light.
-  float sum = texture2D(uWipe, vec2(0.25, 0.7)).r + texture2D(uWipe, vec2(0.5, 0.7)).r + texture2D(uWipe, vec2(0.75, 0.7)).r
-            + texture2D(uWipe, vec2(0.25, 0.85)).r + texture2D(uWipe, vec2(0.5, 0.85)).r + texture2D(uWipe, vec2(0.75, 0.85)).r;
-  return color * (1.0 + vec3(0.02, 0.3, 0.16) * min(sum * 0.5, 1.0) * (1.0 - above) * uAurora);
+  // A tap's own lantern: up to the finger quickly, then on slowly.
+  float open = 1.0 - smoothstep(0.34, 0.38, depth);
+  if (open > 0.0) {
+    vec2 p = base + k * (0.3 - uFocusDepth);
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      if (b.w <= 0.0 || b.w >= HEART_FULL || b.z <= 0.0 || nearTree(b.xy)) continue;
+      float h = shore + max(b.y - shore, 0.12) * (1.0 - exp(-b.z * 0.62)) + 0.012 * b.z;
+      vec2 at = vec2(b.x + 0.016 * sin(b.z * 1.1) * smoothstep(0.0, 1.5, b.z), h);
+      sum = lanternOver(sum, paperLantern((p - at) * vec2(1.0, TALL), 0.062 * (0.5 + 0.5 * smoothstep(0.0, 1.6, b.z)) * (1.0 - 0.035 * b.z), b.x, px,
+                                          smoothstep(0.0, 0.25, b.z) * (1.0 - smoothstep(uBurstLifeSec - 1.8, uBurstLifeSec - 0.1, b.z)) * open));
+    }
+  }
+  return sum;
+}
+
+// Right half of the heart, i = 0 (the dip) to 7 (the tip), a little uneven like a constellation. `side` = -1 or 1.
+vec2 heartPoint(float i, float side) {
+  float a = 3.14159 * (i / 7.0 + 0.09 * sin(6.28318 * i / 7.0)); // the points don't crowd at the dip and the tip
+  float s = sin(a);
+  vec2 q = vec2(s * s * s, (13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a)) / 16.0);
+  float inner = step(0.5, i) * step(i, 6.5);
+  return q + 0.09 * inner * (vec2(hash(vec2(i, side + 5.0)), hash(vec2(i, side + 9.0))) - 0.5);
+}
+
+// Stars that join up into a heart while a finger is held down. Let go once it's whole: it beats twice, then the
+// stars fall. Returns light.
+vec3 starHeart(vec2 p, float px) {
+  vec3 sum = vec3(0.0);
+  for (int j = 0; j < 4; j++) {
+    vec4 b = uBursts[j];
+    if (b.w <= 0.0) continue;
+    float drawn = clamp(((b.z < 0.0 ? -b.z : (b.w - 0.7) / 1.3) - 0.2) / 0.75, 0.0, 1.0);
+    float whole = b.z < 0.0 ? smoothstep(0.98, 1.0, drawn) : step(HEART_FULL, b.w);
+    float beat = 0.0;
+    float drop = 0.0;
+    if (b.z >= 0.0) {
+      if (whole < 0.5) drawn *= 1.0 - smoothstep(0.0, 0.7, b.z); // not finished: it comes undone
+      else {
+        drawn = 1.0;
+        beat = exp(-pow((b.z - 0.2) * 6.0, 2.0)) + exp(-pow((b.z - 0.95) * 6.0, 2.0));
+        drop = max(b.z - 1.9, 0.0);
+      }
+    } else beat = 0.35 * whole;
+    if (drawn <= 0.0 || drop > 3.0) continue;
+    vec2 q = (p - uHeartAt) * vec2(1.0, TALL) / (0.2 * (1.0 + 0.05 * beat));
+    if (abs(q.x) > 1.9 || q.y > 1.5 || q.y < -4.0) continue;
+    float side = q.x < 0.0 ? -1.0 : 1.0;
+    q.x = abs(q.x);
+    float w = max(1.1 * px, 0.0011) / 0.2;
+    float lines = 0.0;
+    float stars = 0.0;
+    vec2 last = heartPoint(0.0, side);
+    for (int i = 0; i < 8; i++) {
+      float n = float(i);
+      vec2 at = heartPoint(n, side);
+      if (i > 0 && drop < 0.5) {
+        vec2 dir = (at - last) * clamp(drawn * 7.0 - n + 1.0, 0.0, 1.0);
+        float len = dot(dir, dir);
+        if (len > 0.0) {
+          vec2 e = q - last - dir * clamp(dot(q - last, dir) / len, 0.0, 1.0);
+          float r2 = dot(e, e);
+          lines = max(lines, exp(-r2 / (w * w)) * 0.75 + (0.1 + 0.3 * beat) * exp(-r2 * 260.0));
+        }
+      }
+      last = at;
+      float on = smoothstep(n - 0.3, n + 0.1, drawn * 7.0);
+      if (on <= 0.0) continue;
+      float r = hash(vec2(n, side + 31.0));
+      float t = max(drop - 0.8 * r, 0.0);
+      vec2 fall = vec2(0.45, -1.0);
+      vec2 e = q - at - fall * (0.5 * t + 1.1 * t * t);
+      float size = (0.022 + 0.014 * r) * (1.0 + 0.5 * beat);
+      float twinkle = 0.8 + 0.2 * sin(uTime * (3.0 + 4.0 * r) + r * 30.0);
+      float star = exp(-dot(e, e) / (size * size))
+                 + 0.55 * (exp(-abs(e.x) / (size * 2.6) - abs(e.y) / w * 1.3) + exp(-abs(e.y) / (size * 2.6) - abs(e.x) / w * 1.3));
+      if (t > 0.0) {
+        // Falling: a streak behind it.
+        vec2 dir = normalize(fall);
+        float behind = -dot(e, dir);
+        float off = dot(e, vec2(dir.y, -dir.x));
+        star += step(0.0, behind) * exp(-behind / (0.1 + 0.35 * t)) * exp(-off * off / (w * w * 1.5)) * 0.8;
+      }
+      stars = max(stars, star * twinkle * on * (1.0 - smoothstep(0.7, 1.5, t)));
+    }
+    sum += mix(vec3(0.6, 0.78, 1.0), vec3(1.0, 0.72, 0.62), whole) * lines * (1.0 - smoothstep(0.0, 0.5, drop)) + vec3(1.0, 0.95, 0.86) * stars * 1.3;
+  }
+  return sum * uStarHeart;
+}
+
+// A tap on the tree at uTreeAt: the village goes dark, then the light runs out from the tree, house by house, also in the lake.
+vec3 villageLights(vec3 color, vec2 uv, float depth) {
+  float warm = smoothstep(0.03, 0.2, color.r - color.b) * (1.0 - smoothstep(0.3, 0.36, depth)) * smoothstep(0.01, 0.03, depth);
+  if (warm <= 0.0) return color;
+  float dx = uv.x - uTreeAt.x;
+  float tree = smoothstep(0.034, 0.024, abs(dx)) * step(-0.03, uv.y - uTreeAt.y);
+  float house = floor(uv.x * 44.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w <= 0.0 || b.z <= 0.0 || !nearTree(b.xy)) continue;
+    float t = b.z;
+    float arrive = 0.75 + 3.2 * abs(dx) + 0.4 * hash(vec2(house, 5.0)) * (1.0 - tree);
+    float lit = smoothstep(arrive, arrive + 0.12, t);
+    float dark = smoothstep(0.0, 0.35, t) * (1.0 - lit) * warm * (1.0 - tree) * uVillageLights;
+    color = mix(color, dot(color, vec3(0.299, 0.587, 0.114)) * vec3(0.24, 0.32, 0.55), dark * 0.92);
+    float after = lit * (1.0 - smoothstep(uBurstLifeSec - 3.0, uBurstLifeSec, t));
+    float more = lit * exp(-max(t - arrive, 0.0) * 2.0) * 1.1 + after * 0.3 + tree * exp(-pow((t - 0.6) * 3.0, 2.0)) * 0.5;
+    color += color * warm * more * (1.0 - 0.6 * tree) * vec3(1.0, 0.68, 0.36) * uVillageLights;
+  }
+  return color;
+}
+
+vec3 villageNight(vec3 color, vec2 uv, vec2 base, vec2 k, float depth) {
+  if (uVillageLights > 0.0) color = villageLights(color, uv, depth);
+  float px = 0.0009 * uCover.x;
+  float sky = 1.0 - smoothstep(0.02, 0.045, depth);
+  float lake = smoothstep(uLakeArea.y, uLakeArea.y + 0.05, uv.y) * (1.0 - smoothstep(uLakeArea.w - 0.012, uLakeArea.w, uv.y))
+             * (1.0 - smoothstep(0.35, 0.45, depth));
+  // In the lake: upside down, squeezed, and broken up along the ice.
+  vec2 seen = base;
+  if (lake > 0.0) seen = vec2(base.x + 0.012 * (noise(vec2(uv.x * 26.0, uv.y * 330.0)) - 0.5), uLakeArea.w + (uLakeArea.w - uv.y) * 2.4);
+  if (uStarHeart > 0.0) {
+    if (sky > 0.0) color += starHeart(base - k * uFocusDepth, px) * sky;
+    else if (lake > 0.0) color += starHeart(seen, 0.004) * lake * 0.25;
+  }
+  if (uSkyLanterns > 0.0) {
+    if (lake > 0.0) color += skyLanterns(seen, vec2(0.0), 0.0, 0.006).rgb * lake * 0.42 * uSkyLanterns;
+    else {
+      vec4 l = skyLanterns(base, k, depth, px) * uSkyLanterns;
+      color = color * (1.0 - l.a) + l.rgb;
+    }
+    // A crowd of them warms the snow and the coats.
+    float crowd = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      if (b.w >= HEART_FULL && b.z > 0.0) crowd = max(crowd, smoothstep(0.8, 3.5, b.z) * (1.0 - smoothstep(uBurstLifeSec - 3.0, uBurstLifeSec, b.z)));
+    }
+    color += color * vec3(0.5, 0.2, 0.02) * crowd * (1.0 - sky) * 0.6 * uSkyLanterns;
+  }
+  return color;
 }
 
 // ---- Countdown (uCountdown) ----
@@ -2341,8 +2499,8 @@ void main() {
     color = mix(color, petal.rgb * light, petal.a * uPetals);
   }
 
-  // ---- Winter: northern lights, a chimney's smoke, a sleigh, the bell ----
-  if (uAurora > 0.0) color = northernLights(color, uv, base - k * uFocusDepth, depth);
+  // ---- Winter: lanterns over the village, a chimney's smoke, a sleigh, the bell ----
+  if (uSkyLanterns + uStarHeart + uVillageLights > 0.0) color = villageNight(color, uv, base, k, depth);
   if (uSleigh > 0.0) color = sleighRide(color, base + k * (uBurstDepth - uFocusDepth), depth);
   if (uSmoke > 0.0) color = chimneySmoke(color, base, k);
   if (uTimeStop > 0.0) {

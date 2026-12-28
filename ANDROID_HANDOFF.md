@@ -133,7 +133,7 @@ Steps 2 and 3: "Touch, clock and snow" in section 7. The checks are in section 9
 |---|---|---|
 | `winter-window` | frost, snow (outside the window only), touch | yes |
 | `winter-santa` | snow. Santa hides behind the chimney and shows only at a tilt: `autoSway` is off on purpose | yes |
-| `winter-couple` | northern lights by touch, snow, fireworks after midnight | yes |
+| `winter-couple` | sky lanterns, heart and village lights by touch, snow, fireworks after midnight | yes |
 | `winter-skyline` | fireworks behind the towers, snow, touch | yes |
 | `winter-clocktower` | clock, fireworks for 5 minutes after midnight, snow | **no: waits for the APK with step 2** |
 
@@ -265,7 +265,8 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "tapRipple": 0, "tapRippleFlat": 0.5, "petalBurst": 0, "neonPulse": 0, "sparks": 0, "gravity": 0,
   "steam": 0, "steamArea": [0, 0, 1, 1], "haze": 0, "hazeArea": [0, 0.3, 1, 1], "trail": 0, "touchGlow": 0, "wake": 0,
   "dayNight": 0, "horizon": 0.5,
-  "breath": 0, "timeStop": 0, "aurora": 0, "auroraArea": [0, 0.7, 1, 0.9], "countdown": 0, "blizzard": 0, "sleigh": 0,
+  "skyLanterns": 0, "starHeart": 0, "heartAt": [0.5, 0.27], "villageLights": 0, "treeAt": [0.7, 0.65], "lakeArea": [0, 0.7, 1, 0.9],
+  "timeStop": 0, "countdown": 0, "blizzard": 0, "sleigh": 0,
   "smoke": 0, "smokeAt": [0.5, 0.5],
   "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
   "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
@@ -291,11 +292,11 @@ These are the defaults. Merge the file over them.
 | `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
 | `light`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`, `traffic`, `flare`, `glass`, `wind`, `petals` | More effect strengths 0–1, straight to `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals`. 0 = off. A missing key is 0. What each does: the shader header |
 | `snow`, `snowFront`, `frost`, `fireworks`, `midnight`, `clock` | See "Touch, clock and snow" in section 7. `snow` → `uSnow`, `snowFront` → `uSnowFront` (default 1), `frost` → `uFrost`, `clock` → `uClock` |
-| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `breath`, `timeStop`, `aurora`, `countdown`, `blizzard`, `sleigh`, `smoke` | Touch channel effects, 0–1, straight to `uTapRipple` … `uSmoke`. Which channel each uses: `interactive` in `/api/shader` |
+| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `skyLanterns`, `starHeart`, `villageLights`, `timeStop`, `countdown`, `blizzard`, `sleigh`, `smoke` | Touch channel effects, 0–1, straight to `uTapRipple` … `uSmoke`. Which channel each uses: `interactive` in `/api/shader` |
 | `tapRippleFlat`, `wipeDepth`, `burstDepth`, `burstRiseSec`, `burstLifeSec`, `touchDepth` | Straight to `uTapRippleFlat` … `uTouchDepth`. The touch code reads them too, with `wipeRefreezeSec`, `wipeRadius` and `burstChargeMs`, which have no uniform |
 | `dayNight`, `horizon` | Straight to `uDayNight` and `uHorizon`. The swipe sets `uTimeOfDay`: see "Day and night" in ANDROID_UPDATE_SUMMARY.md |
-| `steamArea`, `hazeArea`, `auroraArea` | `uSteamArea` / `uHazeArea` / `uAuroraArea`, like `glassArea` |
-| `smokeAt` | `uSmokeAt`, like `flareAt` |
+| `steamArea`, `hazeArea`, `lakeArea` | `uSteamArea` / `uHazeArea` / `uLakeArea`, like `glassArea` |
+| `smokeAt`, `heartAt`, `treeAt` | `uSmokeAt` / `uHeartAt` / `uTreeAt`, like `flareAt` |
 | `frostArea`, `clockArea` | `frostArea` → `uFrostArea` like `glassArea`. `clockArea` → `uClockArea` (centre and radii) like `spinArea` |
 | `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |
 | `spinAngle` | Degrees, −90..90, + = clockwise on screen. Goes to `uSpinAngle = −spinAngle · π / 180` |
@@ -749,14 +750,14 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
   "animatedKeys": ["glow", "fog", "rain", "..."],
   "uniforms": {
-    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea", "auroraArea"],
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea", "lakeArea"],
     "areaCenter": ["spinArea", "clockArea", "lanternArea", "carArea"],
-    "points": ["flareAt", "smokeAt"],
+    "points": ["flareAt", "smokeAt", "heartAt", "treeAt"],
     "anglesDeg": ["spinAngle"]
   },
   "interactive": {
-    "wipeKeys": ["frost", "steam", "haze", "trail", "aurora", "blizzard"],
-    "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "breath", "timeStop", "sleigh", "smoke", "countdown"],
+    "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard"],
+    "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights"],
     "touchKeys": ["touchGlow", "wake", "timeStop"],
     "clockKeys": ["clock"]
   }

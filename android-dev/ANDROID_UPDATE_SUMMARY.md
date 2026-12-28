@@ -13,8 +13,8 @@ Until now every touch effect needed its own code in the app. From this version t
 
 | Channel | What the app does | Uniforms | Config keys now |
 |---|---|---|---|
-| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `aurora`, `blizzard` |
-| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `breath`, `timeStop`, `sleigh`, `smoke`, `countdown` |
+| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `blizzard` |
+| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `timeStop`, `sleigh`, `smoke`, `countdown`, `skyLanterns`, `starHeart`, `villageLights` |
 | `touchKeys` | The finger is followed | `uTouch`, `uTouchVel` (**new**) | `touchGlow`, `wake`, `timeStop` |
 | `clockKeys` | The time is kept up to date | `uClockHands` (exists) | `clock` |
 
@@ -28,8 +28,8 @@ write the key names into the code, or the next effect needs an APK again.
 
    ```json
    "interactive": {
-     "wipeKeys": ["frost", "steam", "haze", "trail", "aurora", "blizzard"],
-     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "breath", "timeStop", "sleigh", "smoke", "countdown"],
+     "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard"],
+     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights"],
      "touchKeys": ["touchGlow", "wake", "timeStop"],
      "clockKeys": ["clock"]
    }
@@ -47,7 +47,7 @@ write the key names into the code, or the next effect needs an APK again.
    | `uTouchVel` | vec2 | `(pointer.vx, pointer.vy)` |
 
    Add both to the names the config can never set. Every other new uniform comes from the config through the generic code you have:
-   `steamArea`, `hazeArea` and `auroraArea` are in `areaBounds`, `smokeAt` is in `points`.
+   `steamArea`, `hazeArea` and `lakeArea` are in `areaBounds`; `smokeAt`, `heartAt` and `treeAt` are in `points`.
 5. **Use the pack's numbers** instead of constants (`defaults` has them for packs that don't set them):
 
    | Key | Default | What it is |
@@ -71,10 +71,12 @@ new shader, the configs and the lists are enough.
 
 | Wallpaper | Touch | What happens |
 |---|---|---|
-| `winter-window` | Hold; then draw | The glass mists over from the finger, and the finger wipes it. Clears by itself in about 8 s |
+| `winter-window` | Draw | Wipes the frost off, as before, without the bright rim |
 | `winter-window` | Tap the lantern | Out, or lit again (the version 12 `lantern` code) |
 | `winter-clocktower` | Hold | The snow and the second hand stop; tilting looks between the flakes. Letting go: the snow rushes and the clock glows like a bell stroke. A tap stops them for about 3 s |
-| `winter-couple` | Swipe over the sky | Northern lights, mirrored in the lake |
+| `winter-couple` | Tap | A paper lantern rises from the village up to the finger, mirrored in the lake. A few small ones always drift |
+| `winter-couple` | Hold 1.5 s | Stars join into a heart. Letting go: it beats twice, the stars fall, and a crowd of lanterns rises |
+| `winter-couple` | Tap the Christmas tree | The village goes dark and lights up again from the tree, house by house |
 | `winter-skyline` | Hold | The city's lights fill from the bottom up. Letting go: a volley of fireworks |
 | `winter-santa` | Tap the moon / the chimney | The sleigh flies past / a puff of smoke |
 | `winter-cabin` | Swipe / tap the chimney | A snowstorm that settles into stars in about 14 s / a puff of smoke |

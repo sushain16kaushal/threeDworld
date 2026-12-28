@@ -109,14 +109,17 @@ const toExportJson = (c: WallpaperConfig) =>
       touchGlow: +c.touchGlow.toFixed(2),
       wake: +c.wake.toFixed(2),
       dayNight: +c.dayNight.toFixed(2),
-      breath: +c.breath.toFixed(2),
       timeStop: +c.timeStop.toFixed(2),
-      aurora: +c.aurora.toFixed(2),
+      skyLanterns: +c.skyLanterns.toFixed(2),
+      starHeart: +c.starHeart.toFixed(2),
+      villageLights: +c.villageLights.toFixed(2),
       countdown: +c.countdown.toFixed(2),
       blizzard: +c.blizzard.toFixed(2),
       sleigh: +c.sleigh.toFixed(2),
       smoke: +c.smoke.toFixed(2),
-      auroraArea: c.auroraArea.map((v) => +v.toFixed(3)),
+      heartAt: c.heartAt.map((v) => +v.toFixed(3)),
+      treeAt: c.treeAt.map((v) => +v.toFixed(3)),
+      lakeArea: c.lakeArea.map((v) => +v.toFixed(3)),
       smokeAt: c.smokeAt.map((v) => +v.toFixed(3)),
       horizon: +c.horizon.toFixed(3),
       wipeDepth: +c.wipeDepth.toFixed(2),
@@ -224,9 +227,10 @@ type EffectKey =
   | "touchGlow"
   | "wake"
   | "dayNight"
-  | "breath"
   | "timeStop"
-  | "aurora"
+  | "skyLanterns"
+  | "starHeart"
+  | "villageLights"
   | "countdown"
   | "blizzard"
   | "sleigh"
@@ -259,16 +263,20 @@ const ANIMATED: EffectKey[] = [
   "hover",
   "haze",
   "smoke",
-  "aurora",
+  "skyLanterns",
+  "starHeart",
+  "villageLights",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "auroraArea" | "flareAt" | "smokeAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "lakeArea" | PointKey;
+type PointKey = "flareAt" | "smokeAt" | "heartAt" | "treeAt";
+const POINTS: readonly string[] = ["flareAt", "smokeAt", "heartAt", "treeAt"] satisfies PointKey[];
 /** The places that are a point, not a box. */
-const isPoint = (k: string): k is "flareAt" | "smokeAt" => k === "flareAt" || k === "smokeAt";
+const isPoint = (k: string): k is PointKey => POINTS.includes(k);
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -288,7 +296,9 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   carArea: { effect: "hover", button: "Draw car", hint: "Drag a box right around the vehicle." },
   steamArea: { effect: "steam", button: "Draw steam", hint: "Drag a box over the steamed-up glass." },
   hazeArea: { effect: "haze", button: "Draw haze", hint: "Drag a box over where the haze drifts. Near objects stay in front of it." },
-  auroraArea: { effect: "aurora", button: "Draw lake", hint: "Drag a box over the water that mirrors the northern lights, from its far shore down." },
+  lakeArea: { effect: "skyLanterns", button: "Draw lake", hint: "Drag a box over the water that mirrors the lanterns, from its far shore down." },
+  heartAt: { effect: "starHeart", button: "Place heart", hint: "Click where the middle of the heart goes, in the open sky." },
+  treeAt: { effect: "villageLights", button: "Place tree", hint: "Click the middle of the lit tree." },
   smokeAt: { effect: "smoke", button: "Place chimney", hint: "Click the top of the chimney." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
@@ -339,9 +349,10 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "touchGlow", label: "Finger light", help: "Touch: a light follows the finger and shines on the surfaces around it" },
   { key: "wake", label: "Water wake", help: "Drag: the water follows the finger and ripples around it" },
   { key: "dayNight", label: "Day and night", help: "Swipe down or left for night, up or right for day. For a sunset with its sun at the flare point. Needs a background layer" },
-  { key: "breath", label: "Breath on glass", help: "Hold: the frosted window fogs up, and a finger draws in it. Needs Frost and Tap delay offset 0" },
   { key: "timeStop", label: "Stop time", help: "Hold: the snow hangs still; let go: it rushes on and the bell rings (Draw clock). A tap stops it for 3 s. Tap delay offset 0" },
-  { key: "aurora", label: "Northern lights", help: "Drag over the sky: lights where the finger was, mirrored in the lake (Draw lake)" },
+  { key: "skyLanterns", label: "Sky lanterns", help: "Tap: a paper lantern rises from the far shore of the lake (Draw lake). A few always drift. Tap delay offset 0" },
+  { key: "starHeart", label: "Heart of stars", help: "Hold: stars join into a heart (Place heart); let go once it is whole. Tap delay offset 0" },
+  { key: "villageLights", label: "Village lights", help: "Tap the tree (Place tree): the village lights up from it, house by house. Tap delay offset 0" },
   { key: "countdown", label: "Countdown", help: "Hold: the lights in the power area fill up from the bottom; let go: a volley. Needs Fireworks" },
   { key: "blizzard", label: "Blizzard", help: "Drag: a storm that dies down to a starry sky. Best with a wipe radius of 0.3" },
   { key: "sleigh", label: "Sleigh", help: "Tap the moon (Place light): Santa flies past it. Tap delay offset 0" },

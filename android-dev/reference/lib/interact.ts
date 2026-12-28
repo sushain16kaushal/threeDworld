@@ -26,9 +26,9 @@ import type { WallpaperConfig } from "@/lib/motion";
  */
 export const INTERACTIVE = {
   /** A finger draws on uWipe, on the layer at wipeDepth. */
-  wipeKeys: ["frost", "steam", "haze", "trail", "aurora", "blizzard"],
+  wipeKeys: ["frost", "steam", "haze", "trail", "blizzard"],
   /** A tap sets off one of uBursts, on the layer at burstDepth; holding makes it bigger. */
-  burstKeys: ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "breath", "timeStop", "sleigh", "smoke", "countdown"],
+  burstKeys: ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights"],
   /** uTouch and uTouchVel follow the finger, on the layer at touchDepth. */
   touchKeys: ["touchGlow", "wake", "timeStop"],
   /** uClockHands is kept up to date. */

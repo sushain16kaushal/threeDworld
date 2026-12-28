@@ -182,14 +182,20 @@ export type WallpaperConfig = {
   wake: number;
   /** A swipe turns a sunset picture into day or night, and it stays. The sun is at flareAt. Needs a background layer. */
   dayNight: number;
-  /** Hold: the frosted window (`frost`) fogs up under the breath, and a finger draws in it. */
-  breath: number;
   /** Hold: the snow hangs still, and rushes on when the finger lifts. A tap stops it for 3 s. The bell rings from clockArea. */
   timeStop: number;
-  /** Drag over the sky: northern lights where the finger was. Above `horizon`, and mirrored in auroraArea. */
-  aurora: number;
-  /** The lake that mirrors them, [x0, y0, x1, y1] (0..1, top-left origin). */
-  auroraArea: [number, number, number, number];
+  /** Tap: a paper lantern rises from the far shore of lakeArea; after a whole `starHeart`, a crowd. A few always drift. */
+  skyLanterns: number;
+  /** Hold: stars join into a heart at heartAt. Let go once it's whole: it beats, then the stars fall. */
+  starHeart: number;
+  /** Middle of the heart, [x, y] (0..1, top-left origin). */
+  heartAt: [number, number];
+  /** Tap on the tree at treeAt: the village goes dark, then lights up again from the tree, house by house. */
+  villageLights: number;
+  /** Middle of the tree, [x, y] (0..1, top-left origin). */
+  treeAt: [number, number];
+  /** The lake that mirrors the lanterns and the heart, [x0, y0, x1, y1] (0..1, top-left origin). */
+  lakeArea: [number, number, number, number];
   /** Hold: the lights in powerArea fill up from the bottom, let go: they flare and a volley goes up. With `fireworks`. */
   countdown: number;
   /** Drag: a blizzard that dies down to a starry sky (above `horizon`). The more is drawn over, the harder it storms. */
@@ -316,10 +322,13 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   touchGlow: 0,
   wake: 0,
   dayNight: 0,
-  breath: 0,
   timeStop: 0,
-  aurora: 0,
-  auroraArea: [0, 0.7, 1, 0.9],
+  skyLanterns: 0,
+  starHeart: 0,
+  heartAt: [0.5, 0.27],
+  villageLights: 0,
+  treeAt: [0.7, 0.65],
+  lakeArea: [0, 0.7, 1, 0.9],
   countdown: 0,
   blizzard: 0,
   sleigh: 0,

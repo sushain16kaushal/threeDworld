@@ -88,15 +88,24 @@
     0.648,
     0.73
   ],
-  "aurora": 1,
-  "auroraArea": [
+  "skyLanterns": 1,
+  "starHeart": 1,
+  "heartAt": [
+    0.47,
+    0.29
+  ],
+  "villageLights": 1,
+  "treeAt": [
+    0.7,
+    0.661
+  ],
+  "lakeArea": [
     0,
     0.685,
     1,
     0.83
   ],
-  "horizon": 0.52,
-  "wipeDepth": 0.02,
-  "wipeRadius": 0.11,
-  "wipeRefreezeSec": 8
+  "burstDepth": 0.02,
+  "burstRiseSec": 0,
+  "burstLifeSec": 10
 }

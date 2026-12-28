@@ -27,17 +27,17 @@ export const SHADER_MIN_APP_VERSION_CODE = 13;
 export const ANIMATED_KEYS = [
   "glow", "fog", "rain", "surf", "sparkle", "leaves", "fireflies", "stars", "ripple", "dust", "drift",
   "spin", "fall", "flicker", "traffic", "glass", "wind", "petals", "snow", "fireworks", "clock", "mist",
-  "hover", "haze", "smoke",
+  "hover", "haze", "smoke", "skyLanterns",
 ] satisfies ConfigKey[];
 
 /** Config keys the app converts (top-left to bottom-left origin) before setting uFoo. Other keys: foo goes to uFoo as is. */
 export const UNIFORMS = {
   /** [x0, y0, x1, y1] to vec4(x0, 1 - y1, x1, 1 - y0) */
-  areaBounds: ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea", "auroraArea"],
+  areaBounds: ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea", "lakeArea"],
   /** [x0, y0, x1, y1] to vec4(centre x, 1 - centre y, half width, half height) */
   areaCenter: ["spinArea", "clockArea", "lanternArea", "carArea"],
   /** [x, y] to vec2(x, 1 - y) */
-  points: ["flareAt", "smokeAt"],
+  points: ["flareAt", "smokeAt", "heartAt", "treeAt"],
   /** Degrees clockwise on screen to radians: -angle * PI / 180 */
   anglesDeg: ["spinAngle"],
 } satisfies Record<string, ConfigKey[]>;
