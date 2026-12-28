@@ -5,7 +5,7 @@ import {
   LANTERN_CATCH, LANTERN_OUT, MAX_RINGS, PUDDLE_NEAR, RING_LIFE,
   CHARGE_MS, DRONE_DEPTH, DRONE_IN, DRONE_OUT, DRONE_STAY, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, HOLD_MS,
   MIST_DEPTH, OUTAGE_SECONDS, OVERCHARGE_MS, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
-  INTERACTIVE, clockHands, fireworksNow, hasTouch, touchToImage, uses,
+  DAY_SWIPE, INTERACTIVE, clockHands, fireworksNow, hasTouch, touchToImage, uses,
 } from "@/lib/interact";
 import { parseConfig } from "@/lib/server/validate";
 import { cropWindow } from "@/lib/crop";
@@ -422,5 +422,57 @@ describe("touch channels", () => {
       else if (uses(c, "burstKeys")) expect(c.burstRiseSec, id).toBe(0);
       if (c.frost > 0) expect(c.wipeDepth, id).toBe(FROST_DEPTH);
     }
+  });
+});
+
+describe("time of day", () => {
+  const config = { ...DEFAULT_CONFIG, dayNight: 1, petalBurst: 1 };
+  const p = () => ({ x: 0.5, y: 0.5 });
+  const settle = (t: TouchEffects) => { for (let i = 0; i < 60; i++) t.update(0.05, 1000); };
+  const swipe = (t: TouchEffects, dx: number, dy: number) => {
+    t.down({ x: 0.5, y: 1 }, p, config, 0);
+    t.move({ x: 0.5 + dx, y: 1 + dy }, p, config);
+    t.up(200);
+    settle(t);
+  };
+
+  it("down or left goes to night, up or right to day, and it stays there", () => {
+    expect(hasTouch({ ...DEFAULT_CONFIG, dayNight: 1 })).toBe(true);
+    for (const [dx, dy, to] of [[0, DAY_SWIPE, 1], [-DAY_SWIPE, 0, 1], [0, -DAY_SWIPE, -1], [DAY_SWIPE, 0, -1]]) {
+      const t = new TouchEffects();
+      swipe(t, dx, dy);
+      expect(t.timeOfDay).toBe(to);
+      settle(t);
+      expect(t.timeOfDay).toBe(to);
+    }
+  });
+  it("the next swipe goes on from there, no further than night", () => {
+    const t = new TouchEffects();
+    swipe(t, 0, DAY_SWIPE * 5);
+    expect(t.timeOfDay).toBe(1);
+    swipe(t, 0, -DAY_SWIPE / 2);
+    expect(t.timeOfDay).toBeCloseTo(0.5);
+    t.reset();
+    expect(t.timeOfDay).toBe(0);
+  });
+  it("a swipe throws no petals, a tap does and leaves the time alone", () => {
+    const t = new TouchEffects();
+    t.down({ x: 0.5, y: 1 }, p, config, 0);
+    t.update(0.016, 16);
+    t.move({ x: 0.5, y: 1.3 }, p, config);
+    t.up(200);
+    expect(t.bursts.every((b) => b.size === 0)).toBe(true);
+    const tap = new TouchEffects();
+    tap.down({ x: 0.5, y: 1 }, p, config, 0);
+    tap.up(80);
+    expect(tap.bursts.some((b) => b.size > 0)).toBe(true);
+    expect(tap.timeOfDay).toBe(0);
+  });
+  it("does nothing on other wallpapers", () => {
+    const t = new TouchEffects();
+    t.down({ x: 0.5, y: 1 }, p, DEFAULT_CONFIG, 0);
+    t.move({ x: 0.5, y: 2 }, p, DEFAULT_CONFIG);
+    settle(t);
+    expect(t.timeOfDay).toBe(0);
   });
 });

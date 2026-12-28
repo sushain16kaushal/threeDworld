@@ -120,6 +120,8 @@ const DEFAULT_CONFIG = {
   trail: 0,
   touchGlow: 0,
   wake: 0,
+  dayNight: 0,
+  horizon: 0.5,
   wipeDepth: 0.65,
   wipeRefreezeSec: 9,
   wipeRadius: 0.075,

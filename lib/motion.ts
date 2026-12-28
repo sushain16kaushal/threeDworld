@@ -180,6 +180,10 @@ export type WallpaperConfig = {
   touchGlow: number;
   /** Water is dragged along by the finger and ripples around it. */
   wake: number;
+  /** A swipe turns a sunset picture into day or night, and it stays. The sun is at flareAt. Needs a background layer. */
+  dayNight: number;
+  /** Where the sky ends for dayNight, from the top (0..1). */
+  horizon: number;
   /** Depth of the layer a wiping finger lands on. For steam, 1 = in front of everything. */
   wipeDepth: number;
   /** Seconds until what was wiped is back. */
@@ -293,6 +297,8 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   trail: 0,
   touchGlow: 0,
   wake: 0,
+  dayNight: 0,
+  horizon: 0.5,
   wipeDepth: 0.65,
   wipeRefreezeSec: 9,
   wipeRadius: 0.075,

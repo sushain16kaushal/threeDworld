@@ -274,6 +274,9 @@ export default function DepthViewer({
       uTrail: { value: 0 },
       uTouchGlow: { value: 0 },
       uWake: { value: 0 },
+      uDayNight: { value: 0 },
+      uHorizon: { value: 0.5 },
+      uTimeOfDay: { value: 0 },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -418,6 +421,9 @@ export default function DepthViewer({
       uniforms.uTrail.value = cfg.trail * fx;
       uniforms.uTouchGlow.value = cfg.touchGlow * fx;
       uniforms.uWake.value = cfg.wake * fx;
+      uniforms.uDayNight.value = cfg.dayNight * fx;
+      uniforms.uHorizon.value = cfg.horizon;
+      uniforms.uTimeOfDay.value = touch.timeOfDay;
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
       if (cfg.hover > 0) {

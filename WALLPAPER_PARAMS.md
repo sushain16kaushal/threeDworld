@@ -98,6 +98,8 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `trail` | `0` | 0 – 1 | **Drag:** a trail of glowing stardust |
 | `touchGlow` | `0` | 0 – 1 | **Touch:** a light follows the finger and shines on the surfaces around it |
 | `wake` | `0` | 0 – 1 | **Drag:** the water follows the finger and ripples around it |
+| `dayNight` | `0` | 0 – 1 | **Swipe:** down or left turns a sunset picture into night, up or right into day. It stays there until the next swipe or another wallpaper. The sun is at `flareAt`. Needs `bg.webp` |
+| `horizon` | `0.5` | 0 – 1 | Where the sky ends for `dayNight`, from the top |
 | `wipeDepth` | `0.65` | 0 – 1 | Layer a drag lands on. Steam: things more than about 0.15 below it in depth are behind the glass, 1 = steam over everything. Keep the default with `frost` |
 | `wipeRefreezeSec` | `9` | 0.5 – 60 | Seconds until what was wiped is back (or the trail is gone) |
 | `wipeRadius` | `0.075` | 0.01 – 0.3 | Half the stroke's width, as a share of the picture's width |
@@ -186,7 +188,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 |---|---|---|
 | Anime Island | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.6 · dust 0.5 · drift 0.9 · fall 1 · wind 0.9 · petalBurst 1 |
 | Anime Rooftop | sheen 0.7 · light 0.6 · flare 0.6 | glow 0.7 · fog 0.4 · stars 0.8 · flicker 0.7 · traffic 0.4 · wind 0.9 · sparks 1 |
-| Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 · petalBurst 1 |
+| Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 · petalBurst 1 · dayNight 1 |
 | Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 · petalBurst 1 · touchGlow 0.7 |
 | Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 · trail 0.9 |
 | Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 · hover 1 · engine 1 · boost 1 · paint 1 |

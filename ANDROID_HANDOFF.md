@@ -264,6 +264,7 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "engine": 0, "boost": 0, "paint": 0,
   "tapRipple": 0, "tapRippleFlat": 0.5, "petalBurst": 0, "neonPulse": 0, "sparks": 0, "gravity": 0,
   "steam": 0, "steamArea": [0, 0, 1, 1], "haze": 0, "hazeArea": [0, 0.3, 1, 1], "trail": 0, "touchGlow": 0, "wake": 0,
+  "dayNight": 0, "horizon": 0.5,
   "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
   "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
   "unlockZoom": 0.1,
@@ -290,6 +291,7 @@ These are the defaults. Merge the file over them.
 | `snow`, `snowFront`, `frost`, `fireworks`, `midnight`, `clock` | See "Touch, clock and snow" in section 7. `snow` → `uSnow`, `snowFront` → `uSnowFront` (default 1), `frost` → `uFrost`, `clock` → `uClock` |
 | `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake` | Touch channel effects, 0–1, straight to `uTapRipple` … `uWake`. Which channel each uses: `interactive` in `/api/shader` |
 | `tapRippleFlat`, `wipeDepth`, `burstDepth`, `burstRiseSec`, `burstLifeSec`, `touchDepth` | Straight to `uTapRippleFlat` … `uTouchDepth`. The touch code reads them too, with `wipeRefreezeSec`, `wipeRadius` and `burstChargeMs`, which have no uniform |
+| `dayNight`, `horizon` | Straight to `uDayNight` and `uHorizon`. The swipe sets `uTimeOfDay`: see "Day and night" in ANDROID_UPDATE_SUMMARY.md |
 | `steamArea`, `hazeArea` | `uSteamArea` / `uHazeArea`, like `glassArea` |
 | `frostArea`, `clockArea` | `frostArea` → `uFrostArea` like `glassArea`. `clockArea` → `uClockArea` (centre and radii) like `spinArea` |
 | `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |

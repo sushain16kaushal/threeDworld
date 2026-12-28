@@ -10,6 +10,7 @@
     "test": "vitest run",
     "depth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/generate.mjs",
     "bg": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/background.mjs",
+    "strands": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/depth/strands.mjs",
     "check:safe": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-safe-zone.mjs",
     "prep:outpaint": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/prep-outpaint.mjs",
     "android:export": "node scripts/export-android.mjs",

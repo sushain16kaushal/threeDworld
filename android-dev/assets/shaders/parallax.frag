@@ -127,6 +127,9 @@
 //   uTrail      config.json "trail":      uWipe as a trail of glowing stardust
 //   uTouchGlow  config.json "touchGlow":  a light at uTouch that shines on the surfaces around it
 //   uWake       config.json "wake":       water dragged along and rippling around uTouch
+//   uDayNight   config.json "dayNight":   a swipe turns a sunset picture into day or night. Its sun is at uFlareAt
+//   uHorizon    config.json "horizon":    where the sky ends, from the top (0..1)
+//   uTimeOfDay  -1 = day, 0 = the picture as it is, 1 = night (lib/interact.ts). Never set: 0, no effect
 //   uStress    preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
@@ -239,6 +242,9 @@ uniform vec4 uHazeArea;
 uniform float uTrail;
 uniform float uTouchGlow;
 uniform float uWake;
+uniform float uDayNight;
+uniform float uHorizon;
+uniform float uTimeOfDay;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -1464,6 +1470,124 @@ vec3 clockFace(vec3 color, vec2 uv) {
   return mix(color, vec3(0.62, 0.12, 0.08), clockHand(d, uClockHands.z, 0.8, 0.014) * uClock);
 }
 
+// ---- Time of day (uDayNight) ----
+// A swipe turns the sunset in the picture into day (uTimeOfDay -1) or night (1). The sky above uHorizon
+// is repainted in the new light, keeping the picture's clouds; everything else is regraded.
+// What's sky is told by the picture, not by the depth map, whose edges run a few px outside a figure
+// (skyMatte). So no orange rim stays around hair.
+const float SUN_RADIUS = 0.036;
+float lum(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// How much of the pixel read at `at` is sky (0..1): there bg.webp, which has only sky, is the same as the image.
+// Not where bg.webp is dark: that's a trunk or a hill it still has.
+// Something darker than the sky (hair) is let through more gradually: its soft edge is half sky.
+float skyMatte(vec3 color, vec3 back) {
+  float full = lum(color) < lum(back) ? 0.38 : 0.2;
+  return (1.0 - smoothstep(0.07, full, distance(color, back))) * smoothstep(0.3, 0.42, lum(back));
+}
+
+// Stars on the farthest layer: at most one per cell, twinkling.
+float nightStars(vec2 p, float cells, float density, float seed) {
+  vec2 q = vec2(p.x, p.y * TALL) * cells;
+  vec2 cell = floor(q);
+  float r = hash(cell + seed);
+  if (r > density) return 0.0;
+  float r2 = hash(cell + seed + 7.0);
+  vec2 d = fract(q) - 0.25 - 0.5 * vec2(r2, hash(cell + seed + 13.0));
+  float size = mix(0.05, 0.1, r2 * r2) * cells / 40.0;
+  return exp(-dot(d, d) / (size * size)) * (0.35 + 0.65 * r2) * (0.75 + 0.25 * sin(uTime * (1.0 + 2.5 * r2) + r2 * 50.0));
+}
+
+// The moon: a disc with soft grey seas, and its glow. Returns vec4(colour, coverage); the glow is in `glow`.
+vec4 nightMoon(vec2 p, vec2 at, out float glow) {
+  vec2 d = (p - at) * vec2(1.0, TALL) / 0.05;
+  float r = length(d);
+  glow = exp(-r * 0.75) * 0.5;
+  float seas = smoothstep(0.35, 0.75, noise(d * 1.7 + 4.0) * 0.65 + noise(d * 4.5 + 9.0) * 0.35);
+  return vec4(vec3(1.0, 0.97, 0.88) * (1.0 - 0.28 * seas) * (1.0 - 0.12 * r * r), 1.0 - smoothstep(0.94, 1.0, r));
+}
+
+// `ground` = where the picture was read. `far` = the point on the farthest layer, `at` = the same with the
+// clouds' own movement: the sky is read there, which has no jumps at the figure's edges (they'd show as
+// streaks). `open` = how much of this pixel is sky, or land behind the figure. Needs the background layer.
+vec3 timeOfDay(vec3 color, vec2 ground, vec2 at, vec2 far, float open) {
+  at = mirrorUv(at);
+  float t = uTimeOfDay * uDayNight;
+  float start = smoothstep(0.0, 0.06, abs(t)); // nothing jumps as it sets off
+  float night = smoothstep(0.12, 0.85, t);
+  float dusk = smoothstep(0.0, 0.45, t);
+  float day = smoothstep(0.08, 0.8, -t);
+  float horizon = 1.0 - uHorizon;
+
+  // The sky alone, and softened (a small mip level of the background layer).
+  vec3 back = texture2D(uBg, at).rgb;
+  vec3 soft = texture2D(uBg, at, 5.0).rgb;
+  float sky = open * smoothstep(-0.006, 0.01, at.y - horizon);
+
+  // ---- Sky ----
+  // The picture's own sun goes: the sky on both sides of it closes over.
+  vec2 fromSun = (at - uFlareAt) * vec2(1.0, TALL);
+  float sunSpot = 1.0 - smoothstep(SUN_RADIUS * 1.15, SUN_RADIUS * 2.2, length(fromSun));
+  float side = clamp(fromSun.x / 0.2 + 0.5, 0.0, 1.0);
+  vec3 closed = mix(texture2D(uBg, mirrorUv(at - vec2(0.09, 0.0))).rgb, texture2D(uBg, mirrorUv(at + vec2(0.09, 0.0))).rgb, side);
+  back = mix(back, closed, sunSpot * start);
+
+  float h = clamp((at.y - horizon) / max(1.0 - horizon, 0.01), 0.0, 1.0);
+  float detail = clamp(lum(back) - lum(soft), -0.12, 0.12) * mix(1.0, smoothstep(0.05, 0.16, length(fromSun)), start);
+  float cloud = clamp(0.5 + detail * 4.0, 0.0, 1.0);
+
+  vec3 evening = back * mix(vec3(1.0), vec3(0.72, 0.5, 0.72), dusk);
+  vec3 dark = mix(vec3(0.13, 0.15, 0.33), vec3(0.018, 0.035, 0.12), sqrt(h))
+            + vec3(0.2, 0.1, 0.11) * exp(-h * 9.0) + detail * vec3(0.32, 0.38, 0.65);
+  float moonGlow;
+  vec4 moon = nightMoon(far, vec2(min(uFlareAt.x, 0.7), horizon - 0.05 + 0.22 * smoothstep(0.35, 1.0, t)), moonGlow);
+  float stars = nightStars(far, 34.0, 0.3, 3.0) + nightStars(far, 60.0, 0.3, 19.0) * 0.7;
+  dark += vec3(0.85, 0.92, 1.0) * stars * smoothstep(0.03, 0.3, h) * smoothstep(0.45, 1.0, night) * (1.0 - 0.5 * cloud);
+  dark += vec3(0.4, 0.5, 0.75) * moonGlow * night;
+  dark = mix(dark, moon.rgb, moon.a * night);
+
+  vec3 noon = mix(vec3(0.7, 0.86, 0.95), vec3(0.2, 0.5, 0.88), pow(h, 0.6));
+  noon = mix(noon, vec3(0.97, 0.98, 1.0), smoothstep(0.5, 1.0, cloud) * 0.75);
+
+  vec3 air = mix(mix(evening, dark, night), noon, day);
+
+  // The sun itself: sinks behind the horizon towards night, climbs and whitens towards day.
+  vec2 sunAt = uFlareAt + vec2(0.0, t > 0.0 ? -0.2 * t : -0.75 * t);
+  float r = length((far - sunAt) * vec2(1.0, TALL)) / SUN_RADIUS;
+  vec3 sunColor = mix(vec3(1.0, 0.86, 0.36), vec3(1.0, 0.99, 0.92), day);
+  air += sunColor * exp(-r * 0.8) * 0.35 * start * (1.0 - night);
+  air = mix(air, sunColor, (1.0 - smoothstep(0.92, 1.0, r)) * start * (1.0 - night));
+
+  // ---- Land and figure ----
+  float l = lum(color);
+  vec3 land = color * mix(vec3(1.0), vec3(0.72, 0.6, 0.76), dusk);
+  vec3 moonlit = mix(color, vec3(l), 0.4) * vec3(0.26, 0.35, 0.62);
+  land = mix(land, moonlit, night);
+  land = mix(land, min(color * vec3(0.94, 1.1, 1.36) + 0.02, 1.0), day);
+  float below = horizon - ground.y;
+  // The evening sun on the edges of the hair goes.
+  land = mix(land, vec3(lum(land)), 0.55 * day * (1.0 - smoothstep(0.3, 0.55, l)) * step(below, 0.0));
+  // The far hills take the colour of the air in front of them.
+  float hills = open * exp(-max(below, 0.0) * 28.0);
+  land = mix(land, l * vec3(0.92, 1.12, 1.28), hills * day * 0.9);
+
+  // City lights come on in the band below the horizon.
+  float city = open * smoothstep(0.012, 0.022, below) * (1.0 - smoothstep(0.03, 0.085, below));
+  vec2 q = vec2(ground.x, ground.y * TALL) * vec2(130.0, 210.0);
+  q.x += hash(vec2(floor(q.y), 3.0)); // no columns
+  vec2 cell = floor(q);
+  float seed = hash(cell + 41.0);
+  vec2 f = fract(q) - 0.3 - 0.4 * vec2(hash(cell + 11.0), hash(cell + 23.0));
+  float on = step(seed, 0.42) * smoothstep(seed * 2.0, seed * 2.0 + 0.1, dusk * 0.5 + night * 0.5); // one after another
+  float lamp = exp(-dot(f, f) * 22.0) * on * (0.3 + 0.7 * hash(cell + 31.0)) * (0.85 + 0.15 * sin(uTime * (1.0 + 2.0 * seed) + seed * 90.0));
+  vec3 lampColor = mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.9, 0.7), hash(cell + 5.0));
+  land += (lampColor * lamp * 0.9 + vec3(0.2, 0.1, 0.05) * night) * city;
+
+  return mix(color, mix(land, air, sky), start);
+}
+
 void main() {
   // A hovering car fits the screen by itself (carFit): the picture behind it just covers it.
   float fit = uHover > 0.0 ? 0.0 : uFit;
@@ -1647,6 +1771,30 @@ void main() {
     color = mix(color, edgeFill(uv, outside), t);
     depth = mix(depth, 0.0, t);
   }
+  // ---- Time of day: before the effects, so they take the new light's colours ----
+  float ambient = 1.0; // how bright it is, for what's lit by the scene
+  float sunUp = 1.0;
+  float rim = 0.0; // sky around a figure's edge or between its hairs, which the depth map counts as the figure
+  if (uDayNight > 0.0 && uHasBg > 0.0) {
+    // That sky stays with the sky, moving as it does, so only the hair itself moves with the figure.
+    vec3 behindIt = texture2D(uBg, mirrorUv(uvA)).rgb;
+    float matte = skyMatte(texture2D(uImage, mirrorUv(uvA)).rgb, behindIt);
+    vec2 far = base - k * uFocusDepth;
+    vec2 skyAt = far + driftShift(far) * uDrift + windShift(far) * uWind;
+    rim = matte * smoothstep(-0.006, 0.01, uvA.y - 1.0 + uHorizon) * smoothstep(0.04, 0.1, depth) * (1.0 - gap);
+    // Half sky, half hair: what the hair alone looks like, then the sky that's really behind it.
+    vec3 alone = mix(color, clamp((color - rim * behindIt) / max(1.0 - rim, 0.2), 0.0, 1.0), step(0.02, rim));
+    color = mix(alone, texture2D(uBg, mirrorUv(skyAt)).rgb, rim);
+    if (uTimeOfDay != 0.0) {
+      float above = step(1.0 - uHorizon, uvA.y);
+      float open = max(max(matte * above, gap), (1.0 - smoothstep(0.04, 0.1, depth)) * (1.0 - above));
+      color = timeOfDay(mix(color, alone, step(0.02, rim)), mix(uvA, behind, step(0.5, gap)), skyAt, far, open);
+    }
+    rim = max(rim, gap * step(1.0 - uHorizon, uvA.y));
+    depth *= 1.0 - rim; // the effects below see sky there
+    ambient = mix(1.0, 0.4, smoothstep(0.12, 0.85, uTimeOfDay * uDayNight));
+    sunUp = 1.0 - smoothstep(0.0, 0.2, abs(uTimeOfDay * uDayNight));
+  }
   float luma = dot(color, vec3(0.299, 0.587, 0.114));
 
   // ---- Clock: painted on the face, before anything that falls in front of it ----
@@ -1669,7 +1817,7 @@ void main() {
   if (uLight > 0.0) {
     // Not on the painted background around a hovering car, nor while it rushes past: the depth map there
     // still has the car's traces, which would show as scratches.
-    float relief = 1.0 - max((1.0 - car) * plate, rushing);
+    float relief = (1.0 - max((1.0 - car) * plate, rushing)) * (1.0 - rim);
     color = mix(color, tiltLight(color, uv, depth, max(water, rippleMask), luma), relief);
   }
 
@@ -1779,7 +1927,7 @@ void main() {
   }
 
   // ---- Power: an overcharge, then a blackout (before the fog, which takes the scene's colours) ----
-  float lit = 1.0;
+  float lit = ambient;
   if (uPower.x + uPower.y > 0.0) {
     vec4 power = cityPower(color, uv, depth, neon, luma, own);
     color = power.rgb;
@@ -1803,7 +1951,7 @@ void main() {
   // ---- Leaves: three layers at different depths, each hidden where the scene is nearer ----
   // (the front layer passes in front of everything, so it's sparse)
   if (uLeaves > 0.0) {
-    float light = 0.65 + 0.5 * luma; // follow the scene's brightness
+    float light = (0.65 + 0.5 * luma) * ambient; // follow the scene's brightness
     vec4 leaf = leafLayer(base + k * (0.3 - uFocusDepth), 11.0, 1.0, 0.4, 3.0);
     color = mix(color, leaf.rgb * light, leaf.a * (1.0 - smoothstep(0.25, 0.35, depth)) * uLeaves * 0.8);
     leaf = leafLayer(base + k * (0.6 - uFocusDepth), 7.0, 0.9, 0.35, 5.0);
@@ -1814,7 +1962,7 @@ void main() {
 
   // ---- Cherry blossom petals: like the leaves, three depths hidden behind nearer objects ----
   if (uPetals > 0.0) {
-    float light = 0.7 + 0.45 * luma;
+    float light = (0.7 + 0.45 * luma) * ambient;
     vec4 petal = petalLayer(base + k * (0.3 - uFocusDepth), 15.0, 0.6, 0.35, 13.0);
     color = mix(color, petal.rgb * light, petal.a * (1.0 - smoothstep(0.25, 0.35, depth)) * uPetals * 0.8);
     petal = petalLayer(base + k * (0.6 - uFocusDepth), 9.0, 0.5, 0.3, 15.0);
@@ -1917,7 +2065,7 @@ void main() {
     float open = burstOpen(depth);
     if (uPetalBurst > 0.0) {
       vec4 petal = petalPuffs(burstAt);
-      color = mix(color, petal.rgb * (0.75 + 0.35 * luma), petal.a * open * uPetalBurst);
+      color = mix(color, petal.rgb * (0.75 + 0.35 * luma) * mix(1.0, ambient, 0.7), petal.a * open * uPetalBurst);
     }
     if (uSparks > 0.0) color += sparkBursts(burstAt) * open * uSparks;
     if (uGravity > 0.0) color += gravityLight(burstAt) * open * uGravity;
@@ -1932,12 +2080,12 @@ void main() {
     float specks = dustLayer(base + k * (1.15 - uFocusDepth), 4.0, 3.0)
                  + dustLayer(base + k * (0.9 - uFocusDepth), 8.0, 9.0) * 0.6 * (1.0 - smoothstep(0.85, 0.95, depth));
     vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
-    color += (around * 0.8 + vec3(0.12, 0.1, 0.08)) * specks * uDust * 0.5;
+    color += (around * 0.8 + vec3(0.12, 0.1, 0.08)) * specks * uDust * 0.5 * ambient;
   }
 
   // ---- Lens flare ----
   if (uFlare > 0.0) {
-    color += lensFlare(base, k, center) * uFlare;
+    color += lensFlare(base, k, center) * uFlare * sunUp;
   }
 
   // ---- Sheen: a diagonal band of light across near objects that slides with the tilt ----

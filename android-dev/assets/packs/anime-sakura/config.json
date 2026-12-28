@@ -59,6 +59,8 @@
   ],
   "petals": 1,
   "petalBurst": 1,
+  "dayNight": 1,
+  "horizon": 0.487,
   "burstDepth": 0.9,
   "burstRiseSec": 0,
   "unlockZoom": 0.1,

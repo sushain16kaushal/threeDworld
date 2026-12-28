@@ -108,6 +108,8 @@ const toExportJson = (c: WallpaperConfig) =>
       trail: +c.trail.toFixed(2),
       touchGlow: +c.touchGlow.toFixed(2),
       wake: +c.wake.toFixed(2),
+      dayNight: +c.dayNight.toFixed(2),
+      horizon: +c.horizon.toFixed(3),
       wipeDepth: +c.wipeDepth.toFixed(2),
       wipeRefreezeSec: +c.wipeRefreezeSec.toFixed(2),
       wipeRadius: +c.wipeRadius.toFixed(3),
@@ -212,6 +214,7 @@ type EffectKey =
   | "trail"
   | "touchGlow"
   | "wake"
+  | "dayNight"
   | "fireflies"
   | "stars";
 
@@ -313,6 +316,7 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "trail", label: "Stardust trail", help: "Drag: the finger leaves a trail of glowing stardust" },
   { key: "touchGlow", label: "Finger light", help: "Touch: a light follows the finger and shines on the surfaces around it" },
   { key: "wake", label: "Water wake", help: "Drag: the water follows the finger and ripples around it" },
+  { key: "dayNight", label: "Day and night", help: "Swipe down or left for night, up or right for day. For a sunset with its sun at the flare point. Needs a background layer" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];

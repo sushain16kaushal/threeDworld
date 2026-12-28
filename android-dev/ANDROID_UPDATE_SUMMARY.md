@@ -64,6 +64,20 @@ write the key names into the code, or the next effect needs an APK again.
 6. **Turn touches on or off** (`setTouchEventsEnabled`, on the main thread) again when a new shader arrives, not only when the
    wallpaper changes: the new lists can switch a channel on.
 
+## Day and night (`anime-sakura`)
+
+A swipe turns the sunset into night (down or left) or day (up or right), and it stays there. This one needs code in the app, because
+the time has to outlast the touch. **It doesn't raise `minAppVersionCode`:** an app without it never sets `uTimeOfDay`, so it stays 0
+and the picture is as it was. Build it into the same APK if you can, or a later one.
+
+- Port `timeOfDay`, `timeTarget`, `daySwipe`, `swipeDay` and `dropCharge` from `reference/lib/interact.ts`, and their lines in `down`,
+  `move`, `up`, `cancel`, `reset` and `update`. It is on while `dayNight` is above 0 in the config (also for `hasTouch`).
+- Set `uTimeOfDay` (float, -1 to 1) every frame, after `update(dt, now)`. Add it to the names the config can never set.
+- `ACTION_CANCEL` (the launcher took the swipe) leaves the time where it got to. Another wallpaper starts at 0 again.
+- A swipe drops the petals a tap would have thrown.
+- Keep drawing until `timeOfDay` has reached its target.
+- Swiping down or up opens the launcher's panels on many phones. Sideways works there too, also while the home screen's page turns.
+
 ## Easy to get wrong
 
 - **`mist`, `drone`, `overcharge`, `lantern`, `puddles`, `engine`, `boost` and `paint` aren't in the lists.** They keep the code they have

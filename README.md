@@ -16,6 +16,7 @@ Requires Node 22.18 or newer (the scripts import the TypeScript files in `lib/` 
 npm install
 npm run depth        # images/*.png  ->  public/packs/<name>/
 npm run bg           # background layer for each pack (so tilting can go further)
+npm run strands      # after depth or bg remade anime-sakura: joins its thin strands of hair again
 npm run check:safe   # does every pack keep its subject on screen on every phone?
 npm run dev          # open http://localhost:3000/preview
 ```
@@ -145,6 +146,7 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
   "engine": 0, "boost": 0, "paint": 0,
   "tapRipple": 0, "tapRippleFlat": 0.5, "petalBurst": 0, "neonPulse": 0, "sparks": 0, "gravity": 0,
   "steam": 0, "steamArea": [0, 0, 1, 1], "haze": 0, "hazeArea": [0, 0.3, 1, 1], "trail": 0, "touchGlow": 0, "wake": 0,
+  "dayNight": 0, "horizon": 0.5,
   "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
   "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
   "unlockZoom": 0.1,

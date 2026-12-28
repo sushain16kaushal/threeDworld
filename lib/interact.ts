@@ -7,6 +7,7 @@
  * on wet ground makes ripples (`puddles`).
  * A hovering car (`hover`) floats by itself and leans with the tilt: a tap on it starts its engine or
  * puts it to sleep (`engine`), a swipe over it changes its paint (`paint`), a hold boosts (`boost`).
+ * A swipe can also change the time of day (`dayNight`): it stays where the finger left it.
  *
  * New effects should use the three touch channels instead (INTERACTIVE): a wiped mask, bursts from taps, and
  * the finger itself. The app feeds those for any config key /api/shader lists, so they need no new APK.
@@ -117,6 +118,11 @@ export const BOOST_SECONDS = 2.6;
 const ENGINE_ON = 0.6;
 const ENGINE_ASLEEP = -1;
 
+/** A swipe this long (in screen widths) takes the picture's sunset all the way to night, or to day. */
+export const DAY_SWIPE = 0.7;
+/** The light follows the finger over about this long (s). */
+const DAY_SMOOTH = 0.15;
+
 type Point = { x: number; y: number };
 /** x, y in image UV (v up); age in seconds; strength 0 = unused. */
 export type Ring = { x: number; y: number; age: number; strength: number };
@@ -129,7 +135,7 @@ export type Drone = { x: number; y: number; light: number; bank: number };
 /** Whether a touch does anything on this wallpaper. */
 export const hasTouch = (c: WallpaperConfig) =>
   uses(c, "wipeKeys") || uses(c, "burstKeys") || uses(c, "touchKeys") ||
-  [c.mist, c.drone, c.overcharge, c.lantern, c.puddles].some((v) => v > 0) ||
+  [c.mist, c.drone, c.overcharge, c.lantern, c.puddles, c.dayNight].some((v) => v > 0) ||
   (c.hover > 0 && [c.engine, c.boost, c.paint].some((v) => v > 0));
 
 /** Finds the image point at a depth under the finger (touchToImage). */
@@ -209,6 +215,12 @@ export class TouchEffects {
   /** Where it is now, while it's down (`pointer` was there at the last frame). */
   private finger: Point | null = null;
 
+  /** For uTimeOfDay: -1 = day, 0 = the picture as it is, 1 = night. */
+  timeOfDay = 0;
+  /** Where it's heading, and the swipe that sets it: from which time, and along which axis once that's clear. */
+  private timeTarget = 0;
+  private daySwipe: { from: Point; start: number; axis: "x" | "y" | null } | null = null;
+
   private gesture: Gesture | null = null;
   private flight: { from: Point; to: Point; exit: Point; age: number } | null = null;
   private level = new Float32Array(WIPE_W * WIPE_H);
@@ -238,6 +250,7 @@ export class TouchEffects {
       this.finger = at(config.touchDepth);
       Object.assign(this.pointer, this.finger, { age: 0, vx: 0, vy: 0 }); // no leap from the last touch
     }
+    if (config.dayNight > 0) this.daySwipe = { from: s, start: this.timeTarget, axis: null };
     if (config.puddles > 0) {
       this.lastRing = s;
       this.splash(at, config, 1);
@@ -250,6 +263,7 @@ export class TouchEffects {
     if (uses(config, "wipeKeys")) this.wipeTo(at(config.wipeDepth), config.wipeRadius);
     if (uses(config, "burstKeys")) this.moveCharge(at(config.burstDepth));
     if (this.finger) this.finger = at(config.touchDepth);
+    if (this.daySwipe) this.swipeDay(s);
     const g = this.gesture;
     const last = this.lastRing;
     if (last && g?.kind !== "hold" && Math.hypot(s.x - last.x, s.y - last.y) >= RING_SPACING) {
@@ -270,6 +284,7 @@ export class TouchEffects {
     this.endWipe();
     this.releaseCharge(now);
     this.finger = null;
+    this.daySwipe = null;
     const g = this.gesture;
     this.gesture = null;
     this.lastRing = null;
@@ -358,10 +373,29 @@ export class TouchEffects {
     this.charge = null;
   }
 
-  /** The touch was taken away (a scroll, a system gesture): nothing goes off. */
-  cancel() {
+  /** What was being held doesn't go off. */
+  private dropCharge() {
     if (this.charge) this.bursts[this.charge.slot].size = 0;
     this.charge = null;
+  }
+
+  /** Down (the sun sinks) or left (on to the next) = towards night; up or right = towards day. */
+  private swipeDay(s: Point) {
+    const d = this.daySwipe!;
+    const dx = s.x - d.from.x;
+    const dy = s.y - d.from.y;
+    if (!d.axis) {
+      if (Math.hypot(dx, dy) <= SWIPE_SLOP) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      this.dropCharge(); // a swipe, not a tap
+    }
+    this.timeTarget = clamp(d.start + (d.axis === "x" ? -dx : dy) / DAY_SWIPE, -1, 1);
+  }
+
+  /** The touch was taken away (a scroll, a system gesture): nothing goes off. */
+  cancel() {
+    this.dropCharge();
+    this.daySwipe = null; // the time stays where it got to
     this.lastWipe = null;
     this.lastRing = null;
     this.finger = null;
@@ -377,6 +411,7 @@ export class TouchEffects {
     this.wiped = true;
     this.flight = null;
     this.drone = null;
+    this.timeOfDay = this.timeTarget = 0;
     this.flame = null;
     this.lanternOut = 0;
     this.ignition = null;
@@ -392,6 +427,8 @@ export class TouchEffects {
     this.updateDrone(dt);
     this.updateLantern(dt);
     this.updatePointer(dt);
+    this.timeOfDay += (this.timeTarget - this.timeOfDay) * (1 - Math.exp(-dt / DAY_SMOOTH));
+    if (Math.abs(this.timeTarget - this.timeOfDay) < 0.001) this.timeOfDay = this.timeTarget;
     for (const r of this.rings) {
       if (r.strength > 0 && (r.age += dt) >= RING_LIFE) r.strength = 0;
     }
