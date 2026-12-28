@@ -8,12 +8,42 @@
  * A hovering car (`hover`) floats by itself and leans with the tilt: a tap on it starts its engine or
  * puts it to sleep (`engine`), a swipe over it changes its paint (`paint`), a hold boosts (`boost`).
  *
+ * New effects should use the three touch channels instead (INTERACTIVE): a wiped mask, bursts from taps, and
+ * the finger itself. The app feeds those for any config key /api/shader lists, so they need no new APK.
+ *
  * Like lib/motion.ts, this file has no web or three.js dependencies: the Android app ports it.
  * Points are in image UV with v running up ((0,0) = bottom-left), like the shader's.
  */
 
 import { cropWindow } from "@/lib/crop";
 import type { WallpaperConfig } from "@/lib/motion";
+
+/**
+ * Which config keys use which touch channel ("interactive" in /api/shader): the channel is on while one of
+ * its keys is above 0. An effect that only needs these is a line here, its GLSL and its config key.
+ * (Not listed: effects with their own code in the app, like mist, drone or paint.)
+ */
+export const INTERACTIVE = {
+  /** A finger draws on uWipe, on the layer at wipeDepth. */
+  wipeKeys: ["frost", "steam", "haze", "trail"],
+  /** A tap sets off one of uBursts, on the layer at burstDepth; holding makes it bigger. */
+  burstKeys: ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity"],
+  /** uTouch and uTouchVel follow the finger, on the layer at touchDepth. */
+  touchKeys: ["touchGlow", "wake"],
+  /** uClockHands is kept up to date. */
+  clockKeys: ["clock"],
+} as const satisfies Record<string, readonly (keyof WallpaperConfig)[]>;
+
+type Channel = keyof typeof INTERACTIVE;
+/** Whether a pack uses a touch channel. */
+export const uses = (c: WallpaperConfig, channel: Channel) => INTERACTIVE[channel].some((k) => c[k] > 0);
+
+/** The live finger (uTouch): eases in and out over these times, its speed over this one. */
+export const TOUCH_IN = 0.12;
+export const TOUCH_OUT = 0.6;
+export const TOUCH_SMOOTH = 0.08;
+/** Its speed never gets above this, in UV per second. */
+export const TOUCH_MAX_SPEED = 3;
 
 /** The wipe mask (uWipe): one byte per texel, 0 = frost, 255 = wiped clear. Row 0 = bottom of the image. */
 export const WIPE_W = 64;
@@ -98,7 +128,8 @@ export type Drone = { x: number; y: number; light: number; bank: number };
 
 /** Whether a touch does anything on this wallpaper. */
 export const hasTouch = (c: WallpaperConfig) =>
-  [c.frost, c.fireworks, c.mist, c.drone, c.overcharge, c.lantern, c.puddles].some((v) => v > 0) ||
+  uses(c, "wipeKeys") || uses(c, "burstKeys") || uses(c, "touchKeys") ||
+  [c.mist, c.drone, c.overcharge, c.lantern, c.puddles].some((v) => v > 0) ||
   (c.hover > 0 && [c.engine, c.boost, c.paint].some((v) => v > 0));
 
 /** Finds the image point at a depth under the finger (touchToImage). */
@@ -170,12 +201,23 @@ export class TouchEffects {
   /** The last tap on the car: running or asleep now, from what level, how long ago. */
   private ignition: { on: boolean; from: number; age: number } | null = null;
 
+  /**
+   * For uTouch (x, y, presence, age) and uTouchVel (vx, vy): the finger on the layer at touchDepth. `presence`
+   * eases to 1 while it's down and to 0 after; `age` counts from when it came down.
+   */
+  readonly pointer = { x: 0, y: 0, presence: 0, age: 0, vx: 0, vy: 0 };
+  /** Where it is now, while it's down (`pointer` was there at the last frame). */
+  private finger: Point | null = null;
+
   private gesture: Gesture | null = null;
   private flight: { from: Point; to: Point; exit: Point; age: number } | null = null;
   private level = new Float32Array(WIPE_W * WIPE_H);
   private wiped = false;
   private lastWipe: Point | null = null;
   private charge: { at: Point; since: number; slot: number } | null = null;
+  /** The pack's numbers, as of the last touch. */
+  private refreeze = REFREEZE_SECONDS;
+  private burst = { rise: FW_RISE, life: FW_LIFE, chargeMs: CHARGE_MS };
   private next = 0;
   private nextRing = 0;
   /** Where on the screen the last ring of this touch was made; null = this touch makes none. */
@@ -188,8 +230,14 @@ export class TouchEffects {
    * at a depth. Then `move` with the same, and `up` or `cancel`.
    */
   down(s: Point, at: PointAt, config: WallpaperConfig, now: number) {
-    if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
-    if (config.fireworks > 0) this.startCharge(at(FIREWORK_DEPTH), now);
+    this.refreeze = config.wipeRefreezeSec;
+    this.burst = { rise: config.burstRiseSec, life: config.burstLifeSec, chargeMs: config.burstChargeMs };
+    if (uses(config, "wipeKeys")) this.wipeTo(at(config.wipeDepth), config.wipeRadius);
+    if (uses(config, "burstKeys")) this.startCharge(at(config.burstDepth), now);
+    if (uses(config, "touchKeys")) {
+      this.finger = at(config.touchDepth);
+      Object.assign(this.pointer, this.finger, { age: 0, vx: 0, vy: 0 }); // no leap from the last touch
+    }
     if (config.puddles > 0) {
       this.lastRing = s;
       this.splash(at, config, 1);
@@ -199,8 +247,9 @@ export class TouchEffects {
   }
 
   move(s: Point, at: PointAt, config: WallpaperConfig) {
-    if (config.frost > 0) this.wipeTo(at(FROST_DEPTH));
-    if (config.fireworks > 0) this.moveCharge(at(FIREWORK_DEPTH));
+    if (uses(config, "wipeKeys")) this.wipeTo(at(config.wipeDepth), config.wipeRadius);
+    if (uses(config, "burstKeys")) this.moveCharge(at(config.burstDepth));
+    if (this.finger) this.finger = at(config.touchDepth);
     const g = this.gesture;
     const last = this.lastRing;
     if (last && g?.kind !== "hold" && Math.hypot(s.x - last.x, s.y - last.y) >= RING_SPACING) {
@@ -212,14 +261,15 @@ export class TouchEffects {
       const paints = config.paint > 0 && onCar(g.at, config);
       g.kind = config.mist > 0 && !paints ? "swipe" : "none";
       if (paints) this.repaint(s.x < g.from.x ? -1 : 1);
-      if (g.kind === "swipe") this.wipeTo(g.at(MIST_DEPTH)); // from where the finger came down
+      if (g.kind === "swipe") this.wipeTo(g.at(MIST_DEPTH), config.wipeRadius); // from where the finger came down
     }
-    if (g.kind === "swipe") this.wipeTo(at(MIST_DEPTH));
+    if (g.kind === "swipe") this.wipeTo(at(MIST_DEPTH), config.wipeRadius);
   }
 
   up(now: number) {
     this.endWipe();
     this.releaseCharge(now);
+    this.finger = null;
     const g = this.gesture;
     this.gesture = null;
     this.lastRing = null;
@@ -276,11 +326,11 @@ export class TouchEffects {
   }
 
   /** Finger (or mouse button) on the glass at `p`: wipes from the last point to here. */
-  wipeTo(p: Point) {
+  wipeTo(p: Point, radius = FINGER) {
     const from = this.lastWipe ?? p;
     // Stamps closer together than the finger's radius join into one stroke.
-    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, (p.y - from.y) * 2) / (FINGER * 0.4)));
-    for (let i = 1; i <= steps; i++) this.stamp(from.x + ((p.x - from.x) * i) / steps, from.y + ((p.y - from.y) * i) / steps);
+    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, (p.y - from.y) * 2) / (radius * 0.4)));
+    for (let i = 1; i <= steps; i++) this.stamp(from.x + ((p.x - from.x) * i) / steps, from.y + ((p.y - from.y) * i) / steps, radius);
     this.lastWipe = p;
   }
 
@@ -302,9 +352,9 @@ export class TouchEffects {
   releaseCharge(now: number) {
     if (!this.charge) return;
     const { at, since, slot } = this.charge;
-    const held = clamp((now - since) / CHARGE_MS, 0, 1);
-    // Starts at FW_RISE: no rocket, it bursts under the finger.
-    this.bursts[slot] = { x: at.x, y: at.y, age: FW_RISE, size: MIN_SIZE + (MAX_SIZE - MIN_SIZE) * held };
+    const held = clamp((now - since) / this.burst.chargeMs, 0, 1);
+    // Starts at the end of its rise: no rocket, it bursts under the finger.
+    this.bursts[slot] = { x: at.x, y: at.y, age: this.burst.rise, size: MIN_SIZE + (MAX_SIZE - MIN_SIZE) * held };
     this.charge = null;
   }
 
@@ -314,6 +364,7 @@ export class TouchEffects {
     this.charge = null;
     this.lastWipe = null;
     this.lastRing = null;
+    this.finger = null;
     this.gesture = null; // an overcharge fades without a blackout
   }
 
@@ -332,6 +383,7 @@ export class TouchEffects {
     Object.assign(this.car, { engine: 0, headlights: 0, charge: 0, boost: 0, paintFrom: 0, paint: 0, spread: 1 });
     this.power.charge = 0;
     this.power.outage = 0;
+    Object.assign(this.pointer, { presence: 0, age: 0, vx: 0, vy: 0 });
   }
 
   /** Once per frame. Returns true when `wipe` changed and has to be uploaded again. */
@@ -339,16 +391,17 @@ export class TouchEffects {
     this.updatePower(dt, now);
     this.updateDrone(dt);
     this.updateLantern(dt);
+    this.updatePointer(dt);
     for (const r of this.rings) {
       if (r.strength > 0 && (r.age += dt) >= RING_LIFE) r.strength = 0;
     }
     this.bursts.forEach((b, i) => {
       if (this.charge?.slot === i) {
-        const held = clamp((now - this.charge.since) / CHARGE_MS, 0, 1);
+        const held = clamp((now - this.charge.since) / this.burst.chargeMs, 0, 1);
         this.bursts[i] = { ...this.charge.at, age: -0.05 - 0.95 * held, size: 1 };
       } else if (b.size > 0) {
         b.age += dt;
-        if (b.age > FW_RISE + FW_LIFE) b.size = 0;
+        if (b.age > this.burst.rise + this.burst.life) b.size = 0;
       }
     });
 
@@ -359,7 +412,7 @@ export class TouchEffects {
         this.wipe[i] = 0;
         continue;
       }
-      this.level[i] = Math.max(0, this.level[i] - dt / REFREEZE_SECONDS);
+      this.level[i] = Math.max(0, this.level[i] - dt / this.refreeze);
       this.wipe[i] = Math.round(this.level[i] * 255);
       any = true;
     }
@@ -407,6 +460,19 @@ export class TouchEffects {
       0.016 * hop + 0.007 * Math.max(0, level) - 0.012 * asleep - 0.01 * held - 0.006 * leap + tremble * Math.sin(t * 83);
     c.roll = float * (0.009 * Math.sin(t * 0.83 + 0.5) - 0.04 * offset.x) + 0.03 * leap;
     c.grow = -0.012 * asleep - 0.015 * held + 0.09 * leap;
+  }
+
+  private updatePointer(dt: number) {
+    const p = this.pointer;
+    const f = this.finger;
+    p.presence = clamp(p.presence + (f ? dt / TOUCH_IN : -dt / TOUCH_OUT), 0, 1);
+    p.age += dt;
+    if (dt <= 0) return;
+    const ease = 1 - Math.exp(-dt / TOUCH_SMOOTH);
+    const speed = (to: number, from: number) => clamp((to - from) / dt, -TOUCH_MAX_SPEED, TOUCH_MAX_SPEED);
+    p.vx += ((f ? speed(f.x, p.x) : 0) - p.vx) * ease;
+    p.vy += ((f ? speed(f.y, p.y) : 0) - p.vy) * ease;
+    if (f) Object.assign(p, f);
   }
 
   private updatePower(dt: number, now: number) {
@@ -461,16 +527,16 @@ export class TouchEffects {
     };
   }
 
-  private stamp(x: number, y: number) {
+  private stamp(x: number, y: number, radius: number) {
     this.wiped = true;
-    const x0 = Math.max(0, Math.floor((x - FINGER) * WIPE_W));
-    const x1 = Math.min(WIPE_W - 1, Math.ceil((x + FINGER) * WIPE_W));
-    const y0 = Math.max(0, Math.floor((y - FINGER / 2) * WIPE_H));
-    const y1 = Math.min(WIPE_H - 1, Math.ceil((y + FINGER / 2) * WIPE_H));
+    const x0 = Math.max(0, Math.floor((x - radius) * WIPE_W));
+    const x1 = Math.min(WIPE_W - 1, Math.ceil((x + radius) * WIPE_W));
+    const y0 = Math.max(0, Math.floor((y - radius / 2) * WIPE_H));
+    const y1 = Math.min(WIPE_H - 1, Math.ceil((y + radius / 2) * WIPE_H));
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
         // The images are about twice as tall as wide, so v counts double.
-        const d = Math.hypot((i + 0.5) / WIPE_W - x, ((j + 0.5) / WIPE_H - y) * 2) / FINGER;
+        const d = Math.hypot((i + 0.5) / WIPE_W - x, ((j + 0.5) / WIPE_H - y) * 2) / radius;
         const v = clamp((1 - d) * 2.5, 0, 1);
         if (v > this.level[j * WIPE_W + i]) this.level[j * WIPE_W + i] = v;
       }

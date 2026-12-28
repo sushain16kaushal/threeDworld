@@ -153,6 +153,49 @@ export type WallpaperConfig = {
   boost: number;
   /** Above 0, a swipe over the vehicle gives it the next colour. */
   paint: number;
+  // ---- Touch channels (INTERACTIVE in lib/interact.ts): new effects like these need no app update ----
+  /** A tap makes rings on water that bend the picture. */
+  tapRipple: number;
+  /** 0 = round rings, 1 = flat, like water seen from low down (not on the sky then). */
+  tapRippleFlat: number;
+  /** A tap throws a puff of cherry blossom petals. */
+  petalBurst: number;
+  /** A tap sends out a ring of light that brightens the neon it passes. */
+  neonPulse: number;
+  /** A tap scatters warm glowing sparks. */
+  sparks: number;
+  /** A tap sends a wave of bent light through space, behind near objects (nearer than burstDepth). */
+  gravity: number;
+  /** Steamed-up glass over steamArea. A finger wipes it clear and it steams up again. */
+  steam: number;
+  /** Where the steamed-up glass is, [x0, y0, x1, y1] (0..1, top-left origin). */
+  steamArea: [number, number, number, number];
+  /** Haze in the scene's own light drifts through hazeArea. A finger parts it. Animates constantly. */
+  haze: number;
+  /** Where the haze is, [x0, y0, x1, y1] (0..1, top-left origin). */
+  hazeArea: [number, number, number, number];
+  /** A finger leaves a trail of glowing stardust. */
+  trail: number;
+  /** A light follows the finger and shines on the surfaces around it. */
+  touchGlow: number;
+  /** Water is dragged along by the finger and ripples around it. */
+  wake: number;
+  /** Depth of the layer a wiping finger lands on. For steam, 1 = in front of everything. */
+  wipeDepth: number;
+  /** Seconds until what was wiped is back. */
+  wipeRefreezeSec: number;
+  /** Radius of the wiped stroke, in UV across the image. */
+  wipeRadius: number;
+  /** Depth of the layer a tap's burst is on: what's nearer hides it. Leave the four at their defaults with `fireworks`. */
+  burstDepth: number;
+  /** Seconds before a burst goes off that it counts from (a firework's rise). 0 for the other effects. */
+  burstRiseSec: number;
+  /** Seconds a burst lasts. */
+  burstLifeSec: number;
+  /** Holding this long (ms) gives the biggest burst. */
+  burstChargeMs: number;
+  /** Depth of the layer the live finger (touchGlow, wake) is on. */
+  touchDepth: number;
   /**
    * Extra zoom the wallpaper settles from when it appears (unlock / wallpaper change). 0 = off.
    * It has depth too: near things start a little larger than far ones (UNLOCK_DEPTH in the shader).
@@ -237,6 +280,27 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   engine: 0,
   boost: 0,
   paint: 0,
+  tapRipple: 0,
+  tapRippleFlat: 0.5,
+  petalBurst: 0,
+  neonPulse: 0,
+  sparks: 0,
+  gravity: 0,
+  steam: 0,
+  steamArea: [0, 0, 1, 1],
+  haze: 0,
+  hazeArea: [0, 0.3, 1, 1],
+  trail: 0,
+  touchGlow: 0,
+  wake: 0,
+  wipeDepth: 0.65,
+  wipeRefreezeSec: 9,
+  wipeRadius: 0.075,
+  burstDepth: 0.02,
+  burstRiseSec: 0.7,
+  burstLifeSec: 2.4,
+  burstChargeMs: 1500,
+  touchDepth: 0.5,
   unlockZoom: 0.1,
   focusX: 0.5,
   focusY: 0.5,

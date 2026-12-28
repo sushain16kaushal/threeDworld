@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DepthViewer from "@/components/DepthViewer";
-import { hasTouch } from "@/lib/interact";
+import { hasTouch, uses } from "@/lib/interact";
 import { useMotionInput, type MotionSource } from "@/lib/useMotionInput";
 import { DEFAULT_CONFIG, MotionController, TILT_RANGE_DEG, edgeCheck, minZoom, type WallpaperConfig } from "@/lib/motion";
 import {
@@ -95,6 +95,27 @@ const toExportJson = (c: WallpaperConfig) =>
       engine: +c.engine.toFixed(2),
       boost: +c.boost.toFixed(2),
       paint: +c.paint.toFixed(2),
+      tapRipple: +c.tapRipple.toFixed(2),
+      tapRippleFlat: +c.tapRippleFlat.toFixed(2),
+      petalBurst: +c.petalBurst.toFixed(2),
+      neonPulse: +c.neonPulse.toFixed(2),
+      sparks: +c.sparks.toFixed(2),
+      gravity: +c.gravity.toFixed(2),
+      steam: +c.steam.toFixed(2),
+      steamArea: c.steamArea.map((v) => +v.toFixed(3)),
+      haze: +c.haze.toFixed(2),
+      hazeArea: c.hazeArea.map((v) => +v.toFixed(3)),
+      trail: +c.trail.toFixed(2),
+      touchGlow: +c.touchGlow.toFixed(2),
+      wake: +c.wake.toFixed(2),
+      wipeDepth: +c.wipeDepth.toFixed(2),
+      wipeRefreezeSec: +c.wipeRefreezeSec.toFixed(2),
+      wipeRadius: +c.wipeRadius.toFixed(3),
+      burstDepth: +c.burstDepth.toFixed(2),
+      burstRiseSec: +c.burstRiseSec.toFixed(2),
+      burstLifeSec: +c.burstLifeSec.toFixed(2),
+      burstChargeMs: Math.round(c.burstChargeMs),
+      touchDepth: +c.touchDepth.toFixed(2),
       unlockZoom: +c.unlockZoom.toFixed(2),
       focusX: +c.focusX.toFixed(3),
       focusY: +c.focusY.toFixed(3),
@@ -181,6 +202,16 @@ type EffectKey =
   | "engine"
   | "boost"
   | "paint"
+  | "tapRipple"
+  | "petalBurst"
+  | "neonPulse"
+  | "sparks"
+  | "gravity"
+  | "steam"
+  | "haze"
+  | "trail"
+  | "touchGlow"
+  | "wake"
   | "fireflies"
   | "stars";
 
@@ -207,13 +238,14 @@ const ANIMATED: EffectKey[] = [
   "midnight",
   "mist",
   "hover",
+  "haze",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "flareAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "flareAt";
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -231,6 +263,8 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   lanternArea: { effect: "lantern", button: "Draw lantern", hint: "Drag a box around the lantern." },
   puddleArea: { effect: "puddles", button: "Draw puddles", hint: "Drag a box over the wet ground, from the horizon (eye level) down to the bottom." },
   carArea: { effect: "hover", button: "Draw car", hint: "Drag a box right around the vehicle." },
+  steamArea: { effect: "steam", button: "Draw steam", hint: "Drag a box over the steamed-up glass." },
+  hazeArea: { effect: "haze", button: "Draw haze", hint: "Drag a box over where the haze drifts. Near objects stay in front of it." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -269,8 +303,34 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "engine", label: "Engine", help: "Tap the vehicle to start its engine, tap again to put it to sleep. Needs Hover" },
   { key: "boost", label: "Boost", help: "Hold still to charge, let go: the city rushes past. Needs Hover" },
   { key: "paint", label: "Paint", help: "Swipe over the vehicle for its next colour. Needs Hover" },
+  { key: "tapRipple", label: "Tap ripples", help: "Tap: rings spread over the water and bend the picture" },
+  { key: "petalBurst", label: "Petal burst", help: "Tap: a puff of cherry blossom petals" },
+  { key: "neonPulse", label: "Neon pulse", help: "Tap: a ring of light spreads and brightens the neon it passes" },
+  { key: "sparks", label: "Sparks", help: "Tap: warm glowing sparks scatter and float up" },
+  { key: "gravity", label: "Gravity wave", help: "Tap: a wave of bent light runs through space, behind near objects" },
+  { key: "steam", label: "Steamed glass", help: "Steam on the glass (Draw steam). Drag to wipe it off; it comes back" },
+  { key: "haze", label: "Haze", help: "Haze drifts between the trees (Draw haze). Drag to part it" },
+  { key: "trail", label: "Stardust trail", help: "Drag: the finger leaves a trail of glowing stardust" },
+  { key: "touchGlow", label: "Finger light", help: "Touch: a light follows the finger and shines on the surfaces around it" },
+  { key: "wake", label: "Water wake", help: "Drag: the water follows the finger and ripples around it" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
+];
+
+/** Settings of the touch channels, shown while an effect uses that channel (null: with Tap ripples). */
+const TUNING: {
+  key: "tapRippleFlat" | "wipeDepth" | "wipeRefreezeSec" | "wipeRadius" | "burstDepth" | "burstRiseSec" | "burstLifeSec" | "touchDepth";
+  channel: "wipeKeys" | "burstKeys" | "touchKeys" | null;
+  label: string; help: string; min: number; max: number; step: number; digits: number;
+}[] = [
+  { key: "tapRippleFlat", channel: null, label: "Ripple flatness", help: "0 = round rings, 1 = flat, like water seen from low down", min: 0, max: 1, step: 0.05, digits: 2 },
+  { key: "burstDepth", channel: "burstKeys", label: "Tap depth", help: "The layer a tap's effect is on: what's nearer hides it. Leave at 0.02 with Fireworks", min: 0, max: 1, step: 0.01, digits: 2 },
+  { key: "burstRiseSec", channel: "burstKeys", label: "Tap delay offset", help: "0 for every tap effect, 0.7 for Fireworks", min: 0, max: 0.7, step: 0.1, digits: 1 },
+  { key: "burstLifeSec", channel: "burstKeys", label: "Tap duration", help: "Seconds a tap's effect lasts. Leave at 2.4 with Fireworks", min: 0.5, max: 5, step: 0.1, digits: 1 },
+  { key: "wipeDepth", channel: "wipeKeys", label: "Wipe depth", help: "The layer the finger wipes on. Leave at 0.65 with Frost", min: 0, max: 1, step: 0.01, digits: 2 },
+  { key: "wipeRefreezeSec", channel: "wipeKeys", label: "Wipe comes back after", help: "Seconds until what was wiped is back, or the trail is gone", min: 1, max: 20, step: 0.5, digits: 1 },
+  { key: "wipeRadius", channel: "wipeKeys", label: "Wipe width", help: "Radius of the stroke, as a share of the picture's width", min: 0.02, max: 0.2, step: 0.005, digits: 3 },
+  { key: "touchDepth", channel: "touchKeys", label: "Finger depth", help: "The layer the finger's light or wake is on", min: 0, max: 1, step: 0.01, digits: 2 },
 ];
 
 export default function PreviewClient({
@@ -919,6 +979,20 @@ export default function PreviewClient({
                   onChange={(snowFront) => updateConfig({ snowFront })}
                 />
               )}
+              {TUNING.filter((t) => t.channel === null ? config.tapRipple > 0 : uses(config, t.channel)).map((t) => (
+                <Slider
+                  key={t.key}
+                  label={t.label}
+                  hint=""
+                  title={t.help}
+                  value={config[t.key]}
+                  min={t.min}
+                  max={t.max}
+                  step={t.step}
+                  digits={t.digits}
+                  onChange={(v) => updateConfig({ [t.key]: v })}
+                />
+              ))}
               {config.midnight > 0 && (
                 <div className="mb-3">
                   <PanelButton onClick={() => (clockShift ? setClockShift(0) : testMidnight())}>

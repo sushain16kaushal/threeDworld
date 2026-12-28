@@ -58,6 +58,10 @@
     0.7
   ],
   "petals": 0,
+  "trail": 0.9,
+  "wipeDepth": 0.5,
+  "wipeRefreezeSec": 2.5,
+  "wipeRadius": 0.045,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

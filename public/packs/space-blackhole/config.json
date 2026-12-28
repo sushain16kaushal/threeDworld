@@ -58,6 +58,9 @@
     0.7
   ],
   "petals": 0,
+  "gravity": 1,
+  "burstDepth": 0.3,
+  "burstRiseSec": 0,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

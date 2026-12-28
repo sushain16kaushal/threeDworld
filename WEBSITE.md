@@ -42,7 +42,9 @@ admin dashboard (`/admin`).
 - **Shader updates to installed apps**: deploying a changed `public/shaders/parallax.frag` sends it to every app
   that supports `/api/shader`, so try it on a real phone first. For a new effect, add its key to `DEFAULT_CONFIG`
   (`lib/motion.ts`) and, if it animates or has an area, point or angle, to the lists in `lib/server/shader.ts`; `npm test`
-  fails if a uniform is missing. If the shader needs new app code (touch, a texture), raise
+  fails if a uniform is missing. **An effect that reacts to touch** also gets its key in `INTERACTIVE` (`lib/interact.ts`), in the list
+  of the channel it reads: `uWipe` (drag), `uBursts` (tap) or `uTouch` (the finger itself). Apps from versionCode 13 then run it
+  without an update. If the shader needs other new app code (another kind of touch, a texture), raise
   `SHADER_MIN_APP_VERSION_CODE` there.
 - **Min app code** (dashboard > Wallpapers): apps with a lower version code hide that wallpaper. Leave it empty
   unless the wallpaper needs new app code. It needs `supabase/migrations/0007_pack_min_app_version.sql` (`npm run db:migrate`).

@@ -58,6 +58,12 @@
     0.7
   ],
   "petals": 0,
+  "tapRipple": 1,
+  "tapRippleFlat": 0.75,
+  "wake": 0.8,
+  "burstDepth": 0.5,
+  "burstRiseSec": 0,
+  "touchDepth": 0.5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

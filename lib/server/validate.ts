@@ -2,7 +2,13 @@ import "server-only";
 import { DEFAULT_CONFIG, type WallpaperConfig } from "@/lib/motion";
 
 /** Numbers allowed outside the usual 0..10. */
-const RANGES: Partial<Record<keyof WallpaperConfig, [number, number]>> = { spinAngle: [-90, 90] };
+const RANGES: Partial<Record<keyof WallpaperConfig, [number, number]>> = {
+  spinAngle: [-90, 90],
+  wipeRefreezeSec: [0.5, 60],
+  wipeRadius: [0.01, 0.3],
+  burstLifeSec: [0.1, 10],
+  burstChargeMs: [100, 10000],
+};
 
 /**
  * A config from the admin, checked key by key against DEFAULT_CONFIG: unknown keys are

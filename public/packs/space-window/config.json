@@ -58,6 +58,13 @@
     0.7
   ],
   "petals": 0,
+  "steam": 0.6,
+  "steamArea": [
+    0.03,
+    0.05,
+    0.97,
+    0.78
+  ],
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

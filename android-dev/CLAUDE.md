@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (commit `d467f0f` plus uncommitted changes, 2026-12-27). The web repo is the source of truth; you don't have it, so in this package:
+> (commit `bb3ceee` plus uncommitted changes, 2026-12-28). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.
@@ -33,8 +33,13 @@ same pack, `config.json` and screen shape.
 
 ---
 
-> **Start with `ANDROID_UPDATE_SUMMARY.md`**: one page on the three touch wallpapers below, what to port, in what order,
-> and which picture each effect has to match.
+> **Start with `ANDROID_UPDATE_SUMMARY.md`**: one page on the touch channels, what to port and in what order.
+
+## New (28 December 2026, second update): touch channels
+
+**Needs a new APK, versionCode 13 or higher** (`minAppVersionCode` of `/api/shader` is now 13). After it, a new touch effect needs
+none: the app feeds `uWipe`, `uBursts` and the new `uTouch` / `uTouchVel`, and `interactive` in `/api/shader` (section 11) says which
+config keys use which. Everything to build is in `ANDROID_UPDATE_SUMMARY.md`.
 
 ## New (28 December 2026): the hovering car (`cybercity-hovercar`)
 
@@ -281,6 +286,10 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "lantern": 0, "lanternArea": [0.35, 0.3, 0.65, 0.5], "puddles": 0, "puddleArea": [0, 0.6, 1, 1],
   "hover": 0, "carArea": [0.1, 0.4, 0.9, 0.7], "carLights": [0.2, 0.65, 0.5, 0.7, 0.8, 0.65, 0.4, 0.6, 0.7, 0.6],
   "engine": 0, "boost": 0, "paint": 0,
+  "tapRipple": 0, "tapRippleFlat": 0.5, "petalBurst": 0, "neonPulse": 0, "sparks": 0, "gravity": 0,
+  "steam": 0, "steamArea": [0, 0, 1, 1], "haze": 0, "hazeArea": [0, 0.3, 1, 1], "trail": 0, "touchGlow": 0, "wake": 0,
+  "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
+  "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
   "unlockZoom": 0.1,
   "focusX": 0.5, "focusY": 0.5,
   "fit": "smart", "subject": [0, 0, 1, 1]
@@ -303,6 +312,9 @@ These are the defaults. Merge the file over them.
 | `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
 | `light`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`, `traffic`, `flare`, `glass`, `wind`, `petals` | More effect strengths 0–1, straight to `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals`. 0 = off. A missing key is 0. What each does: the shader header |
 | `snow`, `snowFront`, `frost`, `fireworks`, `midnight`, `clock` | See "Touch, clock and snow" in section 7. `snow` → `uSnow`, `snowFront` → `uSnowFront` (default 1), `frost` → `uFrost`, `clock` → `uClock` |
+| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake` | Touch channel effects, 0–1, straight to `uTapRipple` … `uWake`. Which channel each uses: `interactive` in `/api/shader` |
+| `tapRippleFlat`, `wipeDepth`, `burstDepth`, `burstRiseSec`, `burstLifeSec`, `touchDepth` | Straight to `uTapRippleFlat` … `uTouchDepth`. The touch code reads them too, with `wipeRefreezeSec`, `wipeRadius` and `burstChargeMs`, which have no uniform |
+| `steamArea`, `hazeArea` | `uSteamArea` / `uHazeArea`, like `glassArea` |
 | `frostArea`, `clockArea` | `frostArea` → `uFrostArea` like `glassArea`. `clockArea` → `uClockArea` (centre and radii) like `spinArea` |
 | `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |
 | `spinAngle` | Degrees, −90..90, + = clockwise on screen. Goes to `uSpinAngle = −spinAngle · π / 180` |
@@ -755,10 +767,16 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   "defaults": { "movement": 0.07, "zoom": 1.09, "snowFront": 1, "...": "..." },
   "animatedKeys": ["glow", "fog", "rain", "..."],
   "uniforms": {
-    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea"],
+    "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea"],
     "areaCenter": ["spinArea", "clockArea", "lanternArea", "carArea"],
     "points": ["flareAt"],
     "anglesDeg": ["spinAngle"]
+  },
+  "interactive": {
+    "wipeKeys": ["frost", "steam", "haze", "trail"],
+    "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity"],
+    "touchKeys": ["touchGlow", "wake"],
+    "clockKeys": ["clock"]
   }
 }
 ```
@@ -779,7 +797,17 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   | `anglesDeg` | degrees | `−angle · π / 180` |
 
   Any other number `foo` goes to the float `uFoo` as it is. Skip keys whose uniform doesn't exist (location −1).
-- **The app's own code keeps setting** `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`, `uDrone`, `uPower`, `uLantern`, `uRings`, `uHover`, `uCar`, `uDrive`, `uPaint`, `uCarLights`,
+- `interactive`: which config keys use which touch channel. A channel is on while any of its keys is above 0:
+
+  | List | While on |
+  |---|---|
+  | `wipeKeys` | A finger draws on `uWipe`, at `wipeDepth`, `wipeRadius` wide, gone after `wipeRefreezeSec` |
+  | `burstKeys` | A tap sets off one of `uBursts`, at `burstDepth`, for `burstLifeSec` |
+  | `touchKeys` | `uTouch` and `uTouchVel` follow the finger, at `touchDepth` |
+  | `clockKeys` | `uClockHands` is kept up to date |
+
+  Missing: `frost`, `fireworks`, none, `clock`. Ignore a list you don't know. Turn touch events on or off again when it changes.
+- **The app's own code keeps setting** `uTouch`, `uTouchVel`, `uImage`, `uDepth`, `uBlur`, `uBg`, `uHasBg`, `uWipe`, `uBursts`, `uClockHands`, `uDrone`, `uPower`, `uLantern`, `uRings`, `uHover`, `uCar`, `uDrive`, `uPaint`, `uCarLights`,
   `uOffset`, `uCover`, `uFocus`, `uFit`, `uSubject`, `uUnlock`, `uTime` and `uStress`: these names stay. **Also
   `uFireworks`**: use `fireworksNow(config, localTime)` (section 7), not the plain `fireworks` number, or
   the midnight show never plays.

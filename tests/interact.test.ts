@@ -5,8 +5,9 @@ import {
   LANTERN_CATCH, LANTERN_OUT, MAX_RINGS, PUDDLE_NEAR, RING_LIFE,
   CHARGE_MS, DRONE_DEPTH, DRONE_IN, DRONE_OUT, DRONE_STAY, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, HOLD_MS,
   MIST_DEPTH, OUTAGE_SECONDS, OVERCHARGE_MS, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
-  clockHands, fireworksNow, touchToImage,
+  INTERACTIVE, clockHands, fireworksNow, hasTouch, touchToImage, uses,
 } from "@/lib/interact";
+import { parseConfig } from "@/lib/server/validate";
 import { cropWindow } from "@/lib/crop";
 import { DEFAULT_CONFIG } from "@/lib/motion";
 
@@ -334,4 +335,92 @@ it("shader constants match", () => {
   expect(value("DRONE_DEPTH")).toBe(DRONE_DEPTH);
   expect(value("FW_RISE")).toBe(FW_RISE);
   expect(value("FW_LIFE")).toBe(FW_LIFE);
+});
+
+describe("touch channels", () => {
+  const p = (x: number, y: number) => () => ({ x, y });
+  const s = { x: 0.5, y: 0.5 };
+
+  it.each(INTERACTIVE.burstKeys)("a tap sets off a burst for %s, and for nothing else", (key) => {
+    const c = { ...DEFAULT_CONFIG, [key]: 1 };
+    expect(hasTouch(c)).toBe(true);
+    const t = new TouchEffects();
+    t.down(s, p(0.4, 0.6), c, 0);
+    t.up(100);
+    expect(t.bursts[0]).toMatchObject({ x: 0.4, y: 0.6, age: FW_RISE });
+    expect(t.bursts[0].size).toBeGreaterThan(0);
+    t.update(0.1, 200);
+    expect(Math.max(...t.wipe)).toBe(0);
+    expect(t.pointer.presence).toBe(0);
+  });
+
+  it("a pack's own burst numbers are used", () => {
+    const c = { ...DEFAULT_CONFIG, sparks: 1, burstDepth: 0.9, burstRiseSec: 0, burstLifeSec: 1, burstChargeMs: 500 };
+    const depths: number[] = [];
+    const t = new TouchEffects();
+    t.down(s, (d) => (depths.push(d), { x: 0.5, y: 0.5 }), c, 0);
+    expect(depths).toEqual([0.9]);
+    t.up(500);
+    expect(t.bursts[0]).toMatchObject({ age: 0, size: 2 });
+    t.update(0.9, 0);
+    expect(t.bursts[0].size).toBe(2);
+    t.update(0.2, 0);
+    expect(t.bursts[0].size).toBe(0);
+  });
+
+  it.each(INTERACTIVE.wipeKeys)("a finger draws on the mask for %s, with the pack's width and time", (key) => {
+    const c = { ...DEFAULT_CONFIG, [key]: 1, wipeRadius: 0.04, wipeRefreezeSec: 2 };
+    expect(hasTouch(c)).toBe(true);
+    const t = new TouchEffects();
+    t.down(s, p(0.5, 0.5), c, 0);
+    t.up(100);
+    t.update(0.01, 0);
+    expect(at(t, 0.5, 0.5)).toBeGreaterThan(240);
+    expect(at(t, 0.57, 0.5)).toBe(0); // inside the default radius, outside this one
+    for (let i = 0; i < 21; i++) t.update(0.1, 0);
+    expect(Math.max(...t.wipe)).toBe(0);
+    expect(t.bursts.every((b) => b.size === 0)).toBe(true);
+  });
+
+  it.each(INTERACTIVE.touchKeys)("the finger is followed for %s", (key) => {
+    const c = { ...DEFAULT_CONFIG, [key]: 1, touchDepth: 0.3 };
+    expect(hasTouch(c)).toBe(true);
+    const t = new TouchEffects();
+    t.down(s, p(0.2, 0.5), c, 0);
+    t.update(0.016, 16);
+    expect(t.pointer).toMatchObject({ x: 0.2, y: 0.5, vx: 0, vy: 0 }); // no leap from the last touch
+    for (let i = 1; i <= 30; i++) {
+      t.move(s, p(0.2 + 0.01 * i, 0.5), c);
+      t.update(0.02, 0);
+    }
+    expect(t.pointer.x).toBeCloseTo(0.5);
+    expect(t.pointer.vx).toBeCloseTo(0.5, 1); // 0.01 per 0.02 s
+    expect(t.pointer.presence).toBe(1);
+    t.cancel();
+    t.update(0.1, 0);
+    expect(t.pointer.presence).toBeGreaterThan(0); // fades, no hard cut
+    for (let i = 0; i < 20; i++) t.update(0.1, 0);
+    expect(t.pointer.presence).toBe(0);
+    expect(t.pointer.vx).toBeCloseTo(0, 3);
+  });
+
+  it("a cancelled tap sets nothing off, and a plain pack takes no touches", () => {
+    const c = { ...DEFAULT_CONFIG, tapRipple: 1 };
+    const t = new TouchEffects();
+    t.down(s, p(0.5, 0.5), c, 0);
+    t.update(0.016, 16);
+    t.cancel();
+    expect(t.bursts.every((b) => b.size === 0)).toBe(true);
+    expect(hasTouch(DEFAULT_CONFIG)).toBe(false);
+  });
+
+  it("every pack's config can be saved, and its tap effects start at once", () => {
+    for (const { id } of JSON.parse(readFileSync("public/packs/index.json", "utf8")) as { id: string }[]) {
+      const c = { ...DEFAULT_CONFIG, ...JSON.parse(readFileSync(`public/packs/${id}/config.json`, "utf8")) };
+      expect(parseConfig(c), id).toEqual(c);
+      if (c.fireworks > 0 || c.midnight > 0) expect([c.burstDepth, c.burstRiseSec, c.burstLifeSec], id).toEqual([0.02, 0.7, 2.4]);
+      else if (uses(c, "burstKeys")) expect(c.burstRiseSec, id).toBe(0);
+      if (c.frost > 0) expect(c.wipeDepth, id).toBe(FROST_DEPTH);
+    }
+  });
 });

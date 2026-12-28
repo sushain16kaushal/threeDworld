@@ -76,6 +76,8 @@
     0.65,
     0.6
   ],
+  "touchGlow": 0.6,
+  "touchDepth": 0.5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

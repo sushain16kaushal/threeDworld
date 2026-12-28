@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_SETTINGS } from "@/lib/site";
+import { INTERACTIVE } from "@/lib/interact";
 import { DEFAULT_CONFIG } from "@/lib/motion";
 
 vi.mock("node:fs/promises", async (original) => {
@@ -32,13 +33,16 @@ describe("GET /api/shader", () => {
       version: expect.stringMatching(/^[0-9a-f]{16}$/),
       shaderUrl: "https://auradepth.example/shaders/parallax.frag",
       sha256: createHash("sha256").update(source).digest("hex"),
-      minAppVersionCode: 12,
+      minAppVersionCode: 13,
       defaults: {
         movement: 0.07, zoom: 1.09, smoothing: 0.1, vertical: 0.2, sensitivity: 1.5, focusDepth: 0.5,
         sheen: 0.5, glow: 0.4, fog: 0.4, snowFront: 1, unlockZoom: 0.1, focusX: 0.5, focusY: 0.5,
+        tapRippleFlat: 0.5, wipeDepth: 0.65, wipeRefreezeSec: 9, wipeRadius: 0.075, burstDepth: 0.02, burstRiseSec: 0.7,
+        burstLifeSec: 2.4, burstChargeMs: 1500, touchDepth: 0.5,
       },
       animatedKeys: ANIMATED_KEYS,
       uniforms: UNIFORMS,
+      interactive: INTERACTIVE,
     });
     expect(res.headers.get("etag")).toBe(`"${body.version}"`);
     expect((await getShader(request(res.headers.get("etag")!))).status).toBe(304);
@@ -68,12 +72,20 @@ describe("parallax.frag", () => {
   /** Set by the app's own code. A new name here needs a new APK: raise SHADER_MIN_APP_VERSION_CODE. */
   const NATIVE = [
     "uImage", "uDepth", "uBlur", "uBg", "uHasBg", "uWipe", "uBursts", "uDrone", "uPower", "uLantern", "uRings",
-    "uCar", "uDrive", "uPaint", "uCarLights", "uClockHands", "uOffset", "uCover",
+    "uCar", "uDrive", "uPaint", "uCarLights", "uTouch", "uTouchVel", "uClockHands", "uOffset", "uCover",
     "uFocus", "uFit", "uSubject", "uUnlock", "uTime", "uStress",
   ];
   /** Known not to animate by themselves. Any other number must be in ANIMATED_KEYS. */
-  const STILL = ["movement", "zoom", "focusDepth", "dof", "sheen", "light", "flare", "snowFront", "frost", "spinAngle"];
+  const STILL = ["movement", "zoom", "focusDepth", "dof", "sheen", "light", "flare", "snowFront", "frost", "spinAngle",
+    // Touch channels: nothing moves until a finger does.
+    ...INTERACTIVE.burstKeys, ...INTERACTIVE.wipeKeys, ...INTERACTIVE.touchKeys,
+    "tapRippleFlat", "wipeDepth", "burstDepth", "burstRiseSec", "burstLifeSec", "touchDepth"];
   const declared = [...source.toString("utf8").matchAll(/^uniform (\w+) (\w+)/gm)].map(([, type, name]) => ({ type, name }));
+
+  it("draws every effect the touch channels are for", () => {
+    const names = declared.map((u) => u.name);
+    for (const key of Object.values(INTERACTIVE).flat()) expect(names).toContain(`u${key[0].toUpperCase()}${key.slice(1)}`);
+  });
 
   it("still has every native uniform", () => {
     expect(declared.map((u) => u.name)).toEqual(expect.arrayContaining(NATIVE));

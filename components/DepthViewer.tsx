@@ -254,6 +254,26 @@ export default function DepthViewer({
       uDrive: { value: new THREE.Vector4() },
       uPaint: { value: new THREE.Vector4() },
       uCarLights: { value: Array.from({ length: 5 }, () => new THREE.Vector2()) },
+      uTouch: { value: new THREE.Vector4() },
+      uTouchVel: { value: new THREE.Vector2() },
+      uTouchDepth: { value: 0.5 },
+      uBurstDepth: { value: 0 },
+      uBurstRiseSec: { value: 0 },
+      uBurstLifeSec: { value: 1 },
+      uWipeDepth: { value: 0.65 },
+      uTapRipple: { value: 0 },
+      uTapRippleFlat: { value: 0 },
+      uPetalBurst: { value: 0 },
+      uNeonPulse: { value: 0 },
+      uSparks: { value: 0 },
+      uGravity: { value: 0 },
+      uSteam: { value: 0 },
+      uSteamArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uHaze: { value: 0 },
+      uHazeArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uTrail: { value: 0 },
+      uTouchGlow: { value: 0 },
+      uWake: { value: 0 },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -376,6 +396,28 @@ export default function DepthViewer({
       uniforms.uLanternArea.value.set((lx0 + lx1) / 2, 1 - (ly0 + ly1) / 2, (lx1 - lx0) / 2, (ly1 - ly0) / 2);
       touch.rings.forEach((r, i) => uniforms.uRings.value[i].set(r.x, r.y, r.age, r.strength * cfg.puddles * fx));
       uniforms.uPuddleArea.value.set(cfg.puddleArea[0], 1 - cfg.puddleArea[3], cfg.puddleArea[2], 1 - cfg.puddleArea[1]);
+      // Touch channels: what they are used for is up to these effects.
+      const { pointer } = touch;
+      uniforms.uTouch.value.set(pointer.x, pointer.y, pointer.presence, pointer.age);
+      uniforms.uTouchVel.value.set(pointer.vx, pointer.vy);
+      uniforms.uTouchDepth.value = cfg.touchDepth;
+      uniforms.uBurstDepth.value = cfg.burstDepth;
+      uniforms.uBurstRiseSec.value = cfg.burstRiseSec;
+      uniforms.uBurstLifeSec.value = cfg.burstLifeSec;
+      uniforms.uWipeDepth.value = cfg.wipeDepth;
+      uniforms.uTapRipple.value = cfg.tapRipple * fx;
+      uniforms.uTapRippleFlat.value = cfg.tapRippleFlat;
+      uniforms.uPetalBurst.value = cfg.petalBurst * fx;
+      uniforms.uNeonPulse.value = cfg.neonPulse * fx;
+      uniforms.uSparks.value = cfg.sparks * fx;
+      uniforms.uGravity.value = cfg.gravity * fx;
+      uniforms.uSteam.value = cfg.steam * fx;
+      uniforms.uSteamArea.value.set(cfg.steamArea[0], 1 - cfg.steamArea[3], cfg.steamArea[2], 1 - cfg.steamArea[1]);
+      uniforms.uHaze.value = cfg.haze * fx;
+      uniforms.uHazeArea.value.set(cfg.hazeArea[0], 1 - cfg.hazeArea[3], cfg.hazeArea[2], 1 - cfg.hazeArea[1]);
+      uniforms.uTrail.value = cfg.trail * fx;
+      uniforms.uTouchGlow.value = cfg.touchGlow * fx;
+      uniforms.uWake.value = cfg.wake * fx;
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
       if (cfg.hover > 0) {
@@ -509,7 +551,7 @@ export default function DepthViewer({
     [],
   );
 
-  // ---- Touch: frost, fireworks, mist, drone, overcharge, lantern, puddles, car (finger, or the mouse with its button down) ----
+  // ---- Touch: frost, fireworks, mist, drone, overcharge, lantern, puddles, car and the touch channels' effects (finger, or the mouse with its button down) ----
   const touchPoint = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const sx = (e.clientX - r.left) / r.width;

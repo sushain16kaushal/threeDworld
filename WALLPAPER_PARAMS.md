@@ -80,6 +80,35 @@ The defaults come from `DEFAULT_CONFIG` in `lib/motion.ts` (the same values are 
 | `boost` | `0` | 0 – 1 | **Touch:** holding charges; letting go after about 1.4 s or more sends the city rushing past |
 | `paint` | `0` | 0 – 1 | **Touch:** a swipe over the vehicle gives it the next colour: sunset, neon magenta, ice cyan, midnight violet, its own (0 = off, else on) |
 
+### Touch channel effects
+The app gets which of these uses which channel from `/api/shader`, so new ones need no app update.
+
+| Parameter | Default | Range | What it does |
+|---|---|---|---|
+| `tapRipple` | `0` | 0 – 1 | **Tap:** rings spread over the water and bend the picture |
+| `tapRippleFlat` | `0.5` | 0 – 1 | 0 = round rings, 1 = flat, like water seen from low down. From 0.3 the far sky stays still |
+| `petalBurst` | `0` | 0 – 1 | **Tap:** a puff of cherry blossom petals |
+| `neonPulse` | `0` | 0 – 1 | **Tap:** a ring of light spreads and brightens the neon it passes |
+| `sparks` | `0` | 0 – 1 | **Tap:** warm glowing sparks scatter and float up |
+| `gravity` | `0` | 0 – 1 | **Tap:** a wave of bent light runs through space, behind what's nearer than `burstDepth` |
+| `steam` | `0` | 0 – 1 | Steamed-up glass in `steamArea`. **Drag:** wipes it off, it comes back |
+| `steamArea` | `[0, 0, 1, 1]` | 4 × 0 – 1 | Where the steamed-up glass is (preview: Draw steam) |
+| `haze` | `0` | 0 – 1 | Haze in the scene's own light drifts through `hazeArea`. **Drag:** parts it. **Animates constantly** |
+| `hazeArea` | `[0, 0.3, 1, 1]` | 4 × 0 – 1 | Where the haze is (preview: Draw haze) |
+| `trail` | `0` | 0 – 1 | **Drag:** a trail of glowing stardust |
+| `touchGlow` | `0` | 0 – 1 | **Touch:** a light follows the finger and shines on the surfaces around it |
+| `wake` | `0` | 0 – 1 | **Drag:** the water follows the finger and ripples around it |
+| `wipeDepth` | `0.65` | 0 – 1 | Layer a drag lands on. Steam: things more than about 0.15 below it in depth are behind the glass, 1 = steam over everything. Keep the default with `frost` |
+| `wipeRefreezeSec` | `9` | 0.5 – 60 | Seconds until what was wiped is back (or the trail is gone) |
+| `wipeRadius` | `0.075` | 0.01 – 0.3 | Half the stroke's width, as a share of the picture's width |
+| `burstDepth` | `0.02` | 0 – 1 | Layer a tap lands on. Petals, sparks and gravity are hidden by what's nearer |
+| `burstRiseSec` | `0.7` | 0 – 10 | **Set 0 for every tap effect except `fireworks`** |
+| `burstLifeSec` | `2.4` | 0.1 – 10 | Seconds a tap's effect lasts |
+| `burstChargeMs` | `1500` | 100 – 10000 | Holding this long gives the biggest burst |
+| `touchDepth` | `0.5` | 0 – 1 | Layer of `touchGlow` and `wake` |
+
+A pack with `fireworks` keeps `burstDepth`, `burstRiseSec` and `burstLifeSec` at their defaults.
+
 ### Intro animation
 | Parameter | Default | Range | What it does |
 |---|---|---|---|
@@ -155,33 +184,33 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 
 | Wallpaper | Static (tilt only) | Animated |
 |---|---|---|
-| Anime Island | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.6 · dust 0.5 · drift 0.9 · fall 1 · wind 0.9 |
-| Anime Rooftop | sheen 0.7 · light 0.6 · flare 0.6 | glow 0.7 · fog 0.4 · stars 0.8 · flicker 0.7 · traffic 0.4 · wind 0.9 |
-| Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 |
-| Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 |
-| Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 |
+| Anime Island | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.6 · dust 0.5 · drift 0.9 · fall 1 · wind 0.9 · petalBurst 1 |
+| Anime Rooftop | sheen 0.7 · light 0.6 · flare 0.6 | glow 0.7 · fog 0.4 · stars 0.8 · flicker 0.7 · traffic 0.4 · wind 0.9 · sparks 1 |
+| Anime Sakura | sheen 0.7 · light 0.6 · flare 0.8 | glow 0.3 · fog 0.5 · leaves 0.3 · petals 1 · dust 0.5 · drift 0.5 · wind 1 · petalBurst 1 |
+| Anime Shrine | sheen 0.7 · light 0.6 | glow 0.3 · fog 0.6 · fireflies 1 · dust 0.7 · wind 0.8 · petalBurst 1 · touchGlow 0.7 |
+| Anime Station | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.4 · rain 0.9 · flicker 0.8 · trail 0.9 |
 | Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 · hover 1 · engine 1 · boost 1 · paint 1 |
 | Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 · mist 0.8 · drone 1 · overcharge 1 |
-| Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 |
+| Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 · neonPulse 1 |
 | Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 · overcharge 1 · lantern 1 · puddles 1 |
-| Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 |
-| Nature Arch | sheen 0.7 · light 0.6 | fog 0.2 · stars 1 · dust 0.4 · drift 0.3 |
-| Nature Fox | sheen 0.7 · light 0.6 | fog 0.5 · leaves 1 · dust 0.5 · wind 0.8 |
-| Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 |
-| Nature Oak | sheen 0.7 · light 0.6 · flare 0.8 | fog 0.5 · fireflies 0.8 · dust 0.5 · drift 0.6 · wind 0.9 |
-| Nature Stag | sheen 0.7 · light 0.6 | fog 0.6 · fireflies 1 · dust 0.7 · wind 0.9 |
-| Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 |
-| Space Blackhole | sheen 0.7 · light 0.6 | glow 0.8 · fog 0.2 · stars 1 · dust 0.3 · drift 0.3 · spin 0.8 |
-| Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 |
-| Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 |
-| Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 |
-| Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 |
-| Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 |
-| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 |
-| Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 |
-| Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 |
+| Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 · steam 0.75 |
+| Nature Arch | sheen 0.7 · light 0.6 | fog 0.2 · stars 1 · dust 0.4 · drift 0.3 · sparks 1 |
+| Nature Fox | sheen 0.7 · light 0.6 | fog 0.5 · leaves 1 · dust 0.5 · wind 0.8 · sparks 1 |
+| Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 · tapRipple 0.8 |
+| Nature Oak | sheen 0.7 · light 0.6 · flare 0.8 | fog 0.5 · fireflies 0.8 · dust 0.5 · drift 0.6 · wind 0.9 · sparks 1 · haze 0.45 |
+| Nature Stag | sheen 0.7 · light 0.6 | fog 0.6 · fireflies 1 · dust 0.7 · wind 0.9 · sparks 1 · haze 0.5 |
+| Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 · gravity 1 |
+| Space Blackhole | sheen 0.7 · light 0.6 | glow 0.8 · fog 0.2 · stars 1 · dust 0.3 · drift 0.3 · spin 0.8 · gravity 1 |
+| Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 · gravity 1 · touchGlow 1 |
+| Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 · gravity 1 · trail 0.9 |
+| Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 · steam 0.6 |
+| Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 · tapRipple 0.8 |
+| Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 · steam 0.7 |
+| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 · tapRipple 1 |
+| Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 · tapRipple 1 · wake 0.8 |
+| Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · tapRipple 1 · wake 0.8 |
 | Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 |
-| Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · fireworks 0.7 |
+| Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · fireworks 0.7 · touchGlow 0.6 |
 | Winter Santa | none | fog 0.2 · flicker 0.5 · snow 0.9 |
 | Winter Skyline | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.7 · snow 0.6 · fireworks 1 |
 | Winter Window | sheen 0.3 · light 0.6 | fog 0.2 · flicker 0.8 · snow 0.9 · frost 1 |

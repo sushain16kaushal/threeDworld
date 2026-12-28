@@ -182,6 +182,12 @@
     "bg": true
   },
   {
+    "id": "winter-cabin",
+    "title": "Winter Cabin",
+    "width": 887,
+    "height": 1774
+  },
+  {
     "id": "winter-clocktower",
     "title": "Winter Clocktower",
     "width": 887,

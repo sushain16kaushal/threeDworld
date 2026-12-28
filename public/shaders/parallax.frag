@@ -74,7 +74,8 @@
 //               first row = bottom of the image. GL_LINEAR + GL_CLAMP_TO_EDGE. From lib/interact.ts.
 //   uFireworks  config.json "fireworks", or "midnight" just after midnight (fireworksNow in lib/interact.ts)
 //   uBursts     fireworks set off by touches (lib/interact.ts): vec4(x, y in texture UV, age, size).
-//               size 0 = unused. age < 0 = still held, -age = how charged. Drawn even at uFireworks 0.
+//               size 0 = unused. age < 0 = still held, -age = how charged. What they look like is up to the
+//               pack's effect: fireworks, or one of the touch channels' below.
 //   uClock      config.json "clock":     clock hands on the face in uClockArea, 0 = off
 //   uClockArea  config.json "clockArea" [x0, y0, x1, y1], as centre and radii like uSpinArea
 //   uClockHands hour, minute and second hand in turns, clockwise from 12 (clockHands in lib/interact.ts)
@@ -104,6 +105,28 @@
 //   uPaint      vec4(colour before, colour now (0 = as pictured, 1..4 = carTint), how far the new one has
 //               spread 0..1, 1 = from the left, -1 = from the right)
 //   uCarLights  config.json "carLights" [x, y, ...] in texture UV (x, 1.0 - y): three thrusters, two headlights
+//
+// Touch channels: the next effects need no code of their own in the app. It feeds three general inputs
+// (uWipe, uBursts, uTouch), and /api/shader ("interactive") says which config keys use which.
+//   uTouch      the finger: vec4(x, y in texture UV on the layer at uTouchDepth, presence: eases to 1 while it's
+//               down and back to 0 after, seconds since it came down). z = 0: no touch. From lib/interact.ts.
+//   uTouchVel   how fast it moves, smoothed, in UV per second
+//   uTouchDepth, uBurstDepth, uWipeDepth   config.json: the depth of the layer each input lands on
+//   uBurstRiseSec, uBurstLifeSec           config.json: a burst goes off at age uBurstRiseSec, for uBurstLifeSec.
+//               (Fireworks and frost have their own fixed numbers: packs with those keep the defaults.)
+//   uTapRipple  config.json "tapRipple":  uBursts as rings on water that bend the picture
+//   uTapRippleFlat config.json "tapRippleFlat": 0 = round rings, 1 = flat, like water seen from low down (not on the sky then)
+//   uPetalBurst config.json "petalBurst": uBursts as puffs of cherry blossom petals
+//   uNeonPulse  config.json "neonPulse":  uBursts as rings that light up the neon they pass
+//   uSparks     config.json "sparks":     uBursts as warm glowing sparks
+//   uGravity    config.json "gravity":    uBursts as waves of bent light with a twinkle, behind near objects
+//   uSteam      config.json "steam":      steamed-up glass over uSteamArea, wiped clear by uWipe. With wipeDepth 1
+//               it covers everything, else near objects stay in front of it.
+//   uHaze       config.json "haze":       drifting haze in uHazeArea in the scene's own light, parted by uWipe
+//   uSteamArea, uHazeArea   config.json [x0, y0, x1, y1] in texture UV, like uMistArea
+//   uTrail      config.json "trail":      uWipe as a trail of glowing stardust
+//   uTouchGlow  config.json "touchGlow":  a light at uTouch that shines on the surfaces around it
+//   uWake       config.json "wake":       water dragged along and rippling around uTouch
 //   uStress    preview only, 0.0 on Android: 1.0 tints stretched pixels red (see stretchMask in lib/stretch.ts)
 //
 // uCover, computed on the CPU once per resize:
@@ -196,6 +219,26 @@ uniform vec4 uCar;
 uniform vec4 uDrive;
 uniform vec4 uPaint;
 uniform vec2 uCarLights[5];
+uniform vec4 uTouch;
+uniform vec2 uTouchVel;
+uniform float uTouchDepth;
+uniform float uBurstDepth;
+uniform float uBurstRiseSec;
+uniform float uBurstLifeSec;
+uniform float uWipeDepth;
+uniform float uTapRipple;
+uniform float uTapRippleFlat;
+uniform float uPetalBurst;
+uniform float uNeonPulse;
+uniform float uSparks;
+uniform float uGravity;
+uniform float uSteam;
+uniform vec4 uSteamArea;
+uniform float uHaze;
+uniform vec4 uHazeArea;
+uniform float uTrail;
+uniform float uTouchGlow;
+uniform float uWake;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -819,9 +862,10 @@ float softArea(vec2 p, vec4 area, float edge) {
   float top = max(smoothstep(0.0, edge, 1.0 - f.y), step(0.999, area.w));
   return left * right * bottom * top;
 }
-// `m` = the point on the mist's layer, `light` = how lit the city below is (0 in a blackout).
-vec3 rollingMist(vec3 color, vec2 uv, vec2 m, float depth, float light) {
-  float open = softArea(m, uMistArea, 0.25) * (1.0 - smoothstep(MIST_BEHIND, MIST_BEHIND + 0.1, depth));
+// `m` = the point on the mist's layer, `light` = how lit the city below is (0 in a blackout), `tint` = the
+// mist's own light. For uMist, and for uHaze with its own area and tint.
+vec3 rollingMist(vec3 color, vec2 uv, vec2 m, float depth, float light, vec4 area, float strength, vec3 tint) {
+  float open = softArea(m, area, 0.25) * (1.0 - smoothstep(MIST_BEHIND, MIST_BEHIND + 0.1, depth));
   vec2 q = vec2(m.x, m.y * TALL);
   float curl = noise(q * 5.0 + vec2(-uTime * 0.05, uTime * 0.04));
   float n = 0.6 * noise(q * vec2(2.6, 5.0) + vec2(uTime * 0.07, curl * 0.9))
@@ -830,10 +874,10 @@ vec3 rollingMist(vec3 color, vec2 uv, vec2 m, float depth, float light) {
   // The wiped edge curls with the mist (never where nothing was wiped).
   float clear = smoothstep(0.1, 0.65, wiped + (curl - 0.5) * 0.5 * smoothstep(0.0, 0.2, wiped));
   // Where it's cleared, the haze painted in the picture thins out too.
-  color = mix(color, max(color - 0.1, 0.0) * 1.35, clear * open * uMist);
+  color = mix(color, max(color - 0.1, 0.0) * 1.35, clear * open * strength);
   vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
-  vec3 mist = (around * 0.7 + vec3(0.2, 0.17, 0.3)) * mix(0.3, 1.0, light) * (0.8 + 0.4 * n);
-  return mix(color, mist, (0.35 + 0.65 * smoothstep(0.3, 0.6, n)) * open * uMist * (1.0 - clear));
+  vec3 mist = (around * 0.7 + tint) * mix(0.3, 1.0, light) * (0.8 + 0.4 * n);
+  return mix(color, mist, (0.35 + 0.65 * smoothstep(0.3, 0.6, n)) * open * strength * (1.0 - clear));
 }
 
 // ---- Puddles (uRings) ----
@@ -1200,6 +1244,200 @@ vec4 allFireworks(vec2 p) {
   return sum;
 }
 
+// ---- Touch channels (uBursts, uWipe, uTouch) ----
+// How far a burst is, 0..1. Below 0: still held, or not gone off yet.
+float burstTime(vec4 b) {
+  return (b.z - uBurstRiseSec) / max(uBurstLifeSec, 0.001);
+}
+// Bursts happen on their layer: what's nearer hides them.
+float burstOpen(float depth) {
+  return 1.0 - smoothstep(uBurstDepth + 0.04, uBurstDepth + 0.14, depth);
+}
+
+// Rings on water and bent light: vec3(shift in UV, how much the water catches the light). `p` = the
+// point on the bursts' layer.
+vec3 burstShift(vec2 p, float depth) {
+  vec3 sum = vec3(0.0);
+  float wet = mix(1.0, smoothstep(0.02, 0.1, depth), step(0.3, uTapRippleFlat)) * uTapRipple;
+  float open = burstOpen(depth) * uGravity;
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = burstTime(b);
+    if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    if (wet > 0.0) {
+      vec2 e = d * vec2(1.0, 1.0 / mix(1.0, 0.3, uTapRippleFlat));
+      float r = length(e);
+      float x = r - 0.7 * t; // + = the ring isn't here yet
+      float envelope = x > 0.0 ? exp(-x * x * 1400.0) : exp(x * 8.0);
+      float wave = cos(x * 60.0) * envelope * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.03, t) * min(b.w, 1.4) * wet;
+      sum += vec3(e / max(r, 0.001) * vec2(0.02, 0.02 / TALL), 1.3) * wave;
+    }
+    if (open > 0.0) {
+      float r = length(d);
+      float x = r - 0.55 * t * (0.7 + 0.3 * b.w);
+      float pull = exp(-x * x * 160.0) * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.05, t) * smoothstep(0.0, 0.05, r);
+      sum.xy -= d / max(r, 0.001) * vec2(1.0, 1.0 / TALL) * pull * 0.045 * open;
+    }
+  }
+  return sum;
+}
+
+// Water dragged along by the finger, with small waves around it. Same result as burstShift.
+vec3 touchWake(vec2 p) {
+  vec2 d = (p - uTouch.xy) * vec2(1.0, TALL);
+  float r = length(d);
+  float wave = sin(r * 95.0 - uTouch.w * 13.0) * exp(-r * 11.0) * smoothstep(0.0, 0.03, r);
+  vec2 drag = clamp(uTouchVel, -1.5, 1.5) * exp(-r * r * 90.0) * 0.022;
+  return vec3(d / max(r, 0.001) * vec2(1.0, 1.0 / TALL) * wave * 0.009 - drag, wave * 0.7) * uTouch.z * uWake;
+}
+
+// Where bit `fi` of a burst is, from its centre: thrown out, slowed by the air, then sinking.
+vec2 scatter(float fi, float seed, float t, float size, float sink) {
+  float turn = (fi + hash(vec2(fi, seed))) * 0.5236; // twelve of them, all the way round
+  float reach = 0.17 * size * (0.35 + 0.65 * hash(vec2(seed, fi + 9.0))) * (1.0 - exp(-4.5 * t));
+  vec2 at = vec2(cos(turn), sin(turn) + 0.25) * reach;
+  at.x += 0.016 * sin(t * 9.0 + fi * 2.4) * t;
+  at.y -= sink * t * t;
+  return at;
+}
+
+// Puffs of petals: their colour and alpha.
+vec4 petalPuffs(vec2 p) {
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = burstTime(b);
+    if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    if (dot(d, d) > 0.3) continue;
+    float seed = fract(b.x * 7.3 + b.y * 3.7) * 10.0;
+    float fade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.65, 1.0, t));
+    for (int j = 0; j < 12; j++) {
+      float fj = float(j);
+      float h = hash(vec2(fj + 3.0, seed));
+      vec2 f = rotate(d - scatter(fj, seed, t, b.w, 0.2), t * (3.0 + 5.0 * h) * sign(h - 0.5) + h * 20.0);
+      float flip = abs(cos(t * (5.0 + 6.0 * h) + h * 9.0));
+      // The same petal as in petalLayer.
+      vec2 e = f / (vec2(0.0125 * (0.25 + 0.75 * flip), 0.0165) * (0.7 + 0.5 * h));
+      float alpha = (1.0 - smoothstep(0.75, 1.0, length(e))) * smoothstep(0.15, 0.35, length(e - vec2(0.0, 0.95))) * fade;
+      vec3 c = mix(vec3(1.0, 0.68, 0.8), vec3(1.0, 0.93, 0.96), h) * (0.75 + 0.35 * flip);
+      sum.rgb = mix(sum.rgb, c, sum.a > 0.0 ? alpha : 1.0); // (no black fringe round the first one)
+      sum.a = max(sum.a, alpha);
+    }
+  }
+  return sum;
+}
+
+// Warm sparks, blinking as they go out: their light.
+vec3 sparkBursts(vec2 p) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = burstTime(b);
+    if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    float d2 = dot(d, d);
+    if (d2 > 0.3) continue;
+    float seed = fract(b.x * 7.3 + b.y * 3.7) * 10.0;
+    sum += vec3(1.0, 0.7, 0.3) * exp(-d2 * 220.0) * exp(-t * 9.0) * 0.7;
+    for (int j = 0; j < 12; j++) {
+      float fj = float(j);
+      float h = hash(vec2(fj + 3.0, seed));
+      vec2 f = d - scatter(fj, seed, t, b.w, -0.05); // they float up
+      float q = dot(f, f);
+      float blink = 0.65 + 0.35 * sin(t * (22.0 + 20.0 * h) + h * 40.0);
+      sum += mix(vec3(1.0, 0.62, 0.2), vec3(1.0, 0.88, 0.5), h) * (exp(-q * 26000.0) * 1.8 + exp(-q * 2600.0) * 0.5)
+           * blink * (1.0 - t) * smoothstep(0.0, 0.03, t);
+    }
+  }
+  return sum;
+}
+
+// Rings of light, cyan to magenta. `neon` = how much of a neon light the pixel is.
+vec3 neonPulse(vec3 color, vec2 p, float neon) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = burstTime(b);
+    if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    float x = length(d) - 0.9 * (1.0 - (1.0 - t) * (1.0 - t));
+    float left = (1.0 - t) * min(b.w, 1.4);
+    float ring = exp(-x * x * 1600.0) + 0.35 * step(x, 0.0) * exp(x * 16.0);
+    float scan = 0.65 + 0.35 * sin(d.y * 520.0);
+    vec3 tint = mix(vec3(0.15, 0.9, 1.0), vec3(1.0, 0.25, 0.9), clamp(0.5 + d.x * 1.6 + d.y, 0.0, 1.0));
+    sum += tint * ring * scan * left * 0.75 + color * neon * exp(-x * x * 45.0) * left * 1.6;
+  }
+  return sum;
+}
+
+// The light of a gravity wave: its thin front, and stars twinkling where it started.
+vec3 gravityLight(vec2 p) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = burstTime(b);
+    if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    float r = length(d);
+    float x = r - 0.55 * t * (0.7 + 0.3 * b.w);
+    float left = (1.0 - t) * (1.0 - t);
+    sum += vec3(0.45, 0.6, 1.0) * exp(-x * x * 1400.0) * left * 0.4;
+    float star = exp(-r * r * 2500.0) + exp(-abs(d.x) * 60.0 - abs(d.y) * 900.0) + exp(-abs(d.y) * 60.0 - abs(d.x) * 900.0);
+    sum += vec3(0.85, 0.9, 1.0) * star * exp(-t * 6.0) * min(b.w, 1.4);
+  }
+  return sum;
+}
+
+// Steam on the inside of a pane: a pale blur with tiny drops, its wiped edge beaded with water.
+vec3 steamedGlass(vec3 color, vec2 uv, vec2 g, float depth) {
+  float glass = softArea(g, uSteamArea, 0.04)
+              * max(1.0 - smoothstep(uWipeDepth - 0.2, uWipeDepth - 0.1, depth), step(0.999, uWipeDepth));
+  vec2 q = vec2(g.x, g.y * TALL);
+  float cloud = 0.6 * noise(q * 7.0) + 0.4 * noise(q * 19.0);
+  float beads = noise(q * 210.0);
+  float wiped = texture2D(uWipe, g).r;
+  float clear = smoothstep(0.2, 0.6, wiped + (0.7 * cloud + 0.3 * beads - 0.5) * 0.4 * smoothstep(0.0, 0.2, wiped));
+  vec3 blurred = texture2D(uBlur, clamp(uv + (vec2(cloud, beads) - 0.5) * 0.02, 0.0, 1.0)).rgb;
+  float pale = dot(blurred, vec3(0.299, 0.587, 0.114));
+  vec3 steam = mix(blurred, vec3(pale), 0.25) * 0.9 + vec3(0.1, 0.11, 0.13) * (0.6 + 0.8 * cloud) + (beads - 0.5) * 0.05;
+  color = mix(color, steam, min(uSteam * (0.82 + 0.18 * cloud), 1.0) * glass * (1.0 - clear));
+  float rim = clear * (1.0 - clear) * 4.0;
+  return color + (blurred + 0.12) * rim * glass * uSteam * (0.12 + 0.35 * smoothstep(0.6, 0.85, beads));
+}
+
+// Stardust where a finger passed. `m` = the point on the wiped layer.
+vec3 dustTrail(vec2 uv, vec2 m) {
+  float glow = texture2D(uWipe, m).r;
+  if (glow <= 0.0) return vec3(0.0);
+  vec2 q = vec2(m.x, m.y * TALL);
+  vec2 cell = floor(q * 75.0);
+  float h = hash(cell + 3.0);
+  vec2 f = fract(q * 75.0) - 0.3 - 0.4 * vec2(h, hash(cell + 11.0));
+  float star = step(0.6, h) * exp(-dot(f, f) * 60.0) * (0.5 + 0.5 * sin(uTime * (4.0 + 5.0 * h) + h * 50.0));
+  // The scene's own colour, brightened, so it fits a warm platform as well as a nebula.
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  vec3 tint = 0.35 + 0.65 * around / max(max(around.r, max(around.g, around.b)), 0.05);
+  float mist = 0.6 + 0.4 * noise(q * 14.0 + uTime * 0.4);
+  return tint * glow * glow * mist * 0.85 + (tint + 0.3) * star * glow * 1.6;
+}
+
+// A light held by the finger, a little in front of the picture: surfaces that face it light up most.
+vec3 touchLight(vec3 color, vec2 uv, vec2 p) {
+  vec2 d = (p - uTouch.xy) * vec2(1.0, TALL);
+  float fall = exp(-dot(d, d) * 26.0) * uTouch.z * uTouchGlow;
+  if (fall < 0.004) return color;
+  vec2 dx = vec2(LIGHT_STEP, 0.0);
+  vec2 dy = vec2(0.0, LIGHT_STEP / TALL);
+  vec2 slope = vec2(texture2D(uDepth, uv + dx).r - texture2D(uDepth, uv - dx).r,
+                    texture2D(uDepth, uv + dy).r - texture2D(uDepth, uv - dy).r) / (2.0 * LIGHT_STEP);
+  // Rising towards the light = facing away from it.
+  float facing = clamp(dot(clamp(slope, -LIGHT_MAX_SLOPE, LIGHT_MAX_SLOPE), d / max(length(d), 0.02)) * 0.22, -0.6, 1.0);
+  vec3 tint = vec3(1.0, 0.82, 0.55);
+  return color + (color * 1.5 + 0.05) * tint * fall * (1.0 + facing) + tint * exp(-dot(d, d) * 500.0) * fall * 0.35;
+}
+
 // ---- Clock (uClock) ----
 // Hour marks and hands on the blank face in uClockArea, painted on the surface itself (they move
 // with it). `d` = the point on the face, its rim at length 1.
@@ -1309,7 +1547,12 @@ void main() {
   vec4 pane = vec4(0.0); // rain on glass: read offset, coverage, shade
   float rings = uRings[0].w + uRings[1].w + uRings[2].w + uRings[3].w + uRings[4].w + uRings[5].w;
   float crest = 0.0; // rings on wet ground: how much they catch the light
-  if (uRipple + uDrift + uSpin + uFall + uGlass + uWind + rings > 0.0) {
+  // Bursts from touches, on their own layer.
+  float bursts = uBursts[0].w + uBursts[1].w + uBursts[2].w + uBursts[3].w;
+  vec2 burstAt = base + k * (uBurstDepth - uFocusDepth);
+  float bending = min(bursts, 1.0) * (uTapRipple + uGravity) + uTouch.z * uWake;
+  float splash = 0.0; // rings from a tap or a finger: how much they catch the light
+  if (uRipple + uDrift + uSpin + uFall + uGlass + uWind + rings + bending > 0.0) {
     vec2 shift = vec2(0.0);
     // The picture as it is here, for the masks below.
     vec3 plain = texture2D(uImage, uv).rgb;
@@ -1356,6 +1599,13 @@ void main() {
       vec3 ring = puddleRings(uv, depth);
       shift += ring.xy;
       crest = ring.z;
+    }
+    if (bending > 0.0) {
+      vec3 bent = vec3(0.0);
+      if (bursts * (uTapRipple + uGravity) > 0.0) bent += burstShift(burstAt, depth);
+      if (uTouch.z * uWake > 0.0) bent += touchWake(base + k * (uTouchDepth - uFocusDepth)) * smoothstep(0.02, 0.1, depth);
+      shift += bent.xy;
+      splash = clamp(bent.z, -1.0, 1.0);
     }
     uvA += shift;
     uvB += shift;
@@ -1405,7 +1655,8 @@ void main() {
   }
 
   // ---- Fireworks: in the sky behind everything, lighting the scene in front as they burst ----
-  if (uFireworks + uBursts[0].w + uBursts[1].w + uBursts[2].w + uBursts[3].w > 0.0) {
+  // (A touch's burst is a firework only on a pack with fireworks: others use uBursts for their own effect.)
+  if (uFireworks > 0.0) {
     vec4 fw = allFireworks(base + k * (FW_DEPTH - uFocusDepth));
     float sky = 1.0 - smoothstep(FW_DEPTH, FW_DEPTH + 0.03, depth);
     color = color * (1.0 + 0.7 * fw.a * (1.0 - sky)) + fw.rgb * sky;
@@ -1433,6 +1684,12 @@ void main() {
     vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
     color *= 1.0 + 0.6 * max(crest, -1.0) * step(crest, 0.0);
     color += (color * 1.1 + around * 1.1 + vec3(0.1, 0.13, 0.2)) * max(crest, 0.0);
+  }
+
+  // ---- Rings from a tap, and a finger's wake ----
+  if (bending > 0.0) {
+    color *= 1.0 + 0.35 * min(splash, 0.0);
+    color += (color * 0.9 + vec3(0.12, 0.16, 0.22)) * max(splash, 0.0);
   }
 
   // ---- Fall: streaks of foam running down the falling water ----
@@ -1467,6 +1724,16 @@ void main() {
   float neon = smoothstep(0.55, 0.9, peak) * smoothstep(0.25, 0.6, saturation);
   float pulse = 0.5 + 0.5 * sin(uTime * 2.0 + depth * 8.0); // phase by depth: lights don't pulse in sync
   color += color * neon * pulse * uGlow * 0.6;
+
+  // ---- Neon pulse: rings of light from a tap ----
+  if (bursts * uNeonPulse > 0.0) {
+    color += neonPulse(color, burstAt, neon) * uNeonPulse;
+  }
+
+  // ---- A light held by the finger ----
+  if (uTouch.z * uTouchGlow > 0.0) {
+    color = touchLight(color, uv, base + k * (uTouchDepth - uFocusDepth));
+  }
 
   // ---- Flicker: neon signs now and then glitch, warm lamps flicker like flames ----
   if (uFlicker > 0.0) {
@@ -1626,7 +1893,10 @@ void main() {
 
   // ---- Mist: over the city and its traffic; the drone flies in front of it ----
   if (uMist > 0.0) {
-    color = rollingMist(color, uv, base + k * (MIST_DEPTH - uFocusDepth), depth, lit);
+    color = rollingMist(color, uv, base + k * (MIST_DEPTH - uFocusDepth), depth, lit, uMistArea, uMist, vec3(0.2, 0.17, 0.3));
+  }
+  if (uHaze > 0.0) {
+    color = rollingMist(color, uv, base + k * (uWipeDepth - uFocusDepth), depth, 1.0, uHazeArea, uHaze, vec3(0.2, 0.2, 0.19));
   }
   if (uDrone.w > 0.0) {
     color = drawDrone(color, base + k * (DRONE_DEPTH - uFocusDepth), depth);
@@ -1635,6 +1905,25 @@ void main() {
   // ---- Frost: on the glass, over everything outside the window ----
   if (uFrost > 0.0) {
     color = frostedGlass(color, uv, base + k * (FROST_DEPTH - uFocusDepth), depth);
+  }
+
+  // ---- Steamed-up glass, wiped clear by a finger ----
+  if (uSteam > 0.0) {
+    color = steamedGlass(color, uv, base + k * (uWipeDepth - uFocusDepth), depth);
+  }
+
+  // ---- From a finger: petals, sparks, a wave through space, a trail of stardust ----
+  if (bursts > 0.0) {
+    float open = burstOpen(depth);
+    if (uPetalBurst > 0.0) {
+      vec4 petal = petalPuffs(burstAt);
+      color = mix(color, petal.rgb * (0.75 + 0.35 * luma), petal.a * open * uPetalBurst);
+    }
+    if (uSparks > 0.0) color += sparkBursts(burstAt) * open * uSparks;
+    if (uGravity > 0.0) color += gravityLight(burstAt) * open * uGravity;
+  }
+  if (uTrail > 0.0) {
+    color += dustTrail(uv, base + k * (uWipeDepth - uFocusDepth)) * uTrail;
   }
 
   // ---- Dust: two layers of out-of-focus specks just in front of everything, lit by the scene

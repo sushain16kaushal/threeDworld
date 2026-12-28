@@ -58,6 +58,17 @@
     0.58
   ],
   "petals": 0,
+  "sparks": 1,
+  "haze": 0.45,
+  "hazeArea": [
+    0,
+    0.45,
+    1,
+    0.8
+  ],
+  "wipeDepth": 0.15,
+  "burstDepth": 0.9,
+  "burstRiseSec": 0,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,
