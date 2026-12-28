@@ -1,0 +1,140 @@
+{
+  "movement": 0.08,
+  "zoom": 1.097,
+  "smoothing": 0.1,
+  "spring": 0,
+  "autoSway": false,
+  "vertical": 0.2,
+  "sensitivity": 1.5,
+  "focusDepth": 0.5,
+  "dof": 0,
+  "sheen": 0,
+  "glow": 0,
+  "fog": 0,
+  "rain": 0,
+  "surf": 0,
+  "sparkle": 0,
+  "leaves": 0,
+  "fireflies": 0,
+  "stars": 0,
+  "light": 0,
+  "ripple": 0,
+  "dust": 0,
+  "drift": 0,
+  "spin": 0,
+  "spinArea": [
+    0.2,
+    0.3,
+    0.8,
+    0.45
+  ],
+  "spinAngle": 0,
+  "fall": 0,
+  "fallArea": [
+    0.4,
+    0.4,
+    0.6,
+    0.7
+  ],
+  "flicker": 0,
+  "traffic": 0,
+  "flare": 0,
+  "flareAt": [
+    0.5,
+    0.2
+  ],
+  "glass": 0,
+  "glassArea": [
+    0,
+    0,
+    1,
+    1
+  ],
+  "wind": 0,
+  "windArea": [
+    0.3,
+    0.3,
+    0.7,
+    0.7
+  ],
+  "petals": 0,
+  "snow": 0,
+  "snowFront": 1,
+  "frost": 0,
+  "frostArea": [
+    0,
+    0,
+    1,
+    1
+  ],
+  "fireworks": 0,
+  "midnight": 0,
+  "clock": 0,
+  "clockArea": [
+    0.35,
+    0.45,
+    0.65,
+    0.6
+  ],
+  "mist": 0,
+  "mistArea": [
+    0,
+    0.4,
+    1,
+    1
+  ],
+  "drone": 0,
+  "overcharge": 0,
+  "powerArea": [
+    0,
+    0.2,
+    1,
+    1
+  ],
+  "lantern": 0,
+  "lanternArea": [
+    0.35,
+    0.3,
+    0.65,
+    0.5
+  ],
+  "puddles": 0,
+  "puddleArea": [
+    0,
+    0.6,
+    1,
+    1
+  ],
+  "hover": 0,
+  "carArea": [
+    0.1,
+    0.4,
+    0.9,
+    0.7
+  ],
+  "carLights": [
+    0.2,
+    0.65,
+    0.5,
+    0.7,
+    0.8,
+    0.65,
+    0.4,
+    0.6,
+    0.7,
+    0.6
+  ],
+  "engine": 0,
+  "boost": 0,
+  "paint": 0,
+  "unlockZoom": 0,
+  "focusX": 0.5,
+  "focusY": 0.5,
+  "fit": "smart",
+  "subject": [
+    0.115,
+    0.49,
+    0.93,
+    0.76
+  ]
+}
