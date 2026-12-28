@@ -85,5 +85,16 @@
     0,
     1,
     0.679
+  ],
+  "breath": 1,
+  "burstDepth": 0.65,
+  "burstRiseSec": 0,
+  "burstLifeSec": 8,
+  "lantern": 1,
+  "lanternArea": [
+    0.06,
+    0.57,
+    0.31,
+    0.83
   ]
 }

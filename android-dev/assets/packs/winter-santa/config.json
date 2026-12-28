@@ -41,7 +41,7 @@
   "flare": 0,
   "flareAt": [
     0.5,
-    0.2
+    0.216
   ],
   "glass": 0,
   "glassArea": [
@@ -85,5 +85,14 @@
     0.487,
     0.761,
     0.835
-  ]
+  ],
+  "sleigh": 1,
+  "smoke": 1,
+  "smokeAt": [
+    0.485,
+    0.503
+  ],
+  "burstDepth": 0.02,
+  "burstRiseSec": 0,
+  "burstLifeSec": 6
 }

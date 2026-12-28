@@ -67,8 +67,8 @@
     1,
     1
   ],
-  "fireworks": 0.7,
-  "midnight": 0,
+  "fireworks": 0,
+  "midnight": 1,
   "clock": 0,
   "clockArea": [
     0.35,
@@ -76,7 +76,7 @@
     0.65,
     0.6
   ],
-  "touchGlow": 0.6,
+  "touchGlow": 0,
   "touchDepth": 0.5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
@@ -87,5 +87,16 @@
     0.614,
     0.648,
     0.73
-  ]
+  ],
+  "aurora": 1,
+  "auroraArea": [
+    0,
+    0.685,
+    1,
+    0.83
+  ],
+  "horizon": 0.52,
+  "wipeDepth": 0.02,
+  "wipeRadius": 0.11,
+  "wipeRefreezeSec": 8
 }

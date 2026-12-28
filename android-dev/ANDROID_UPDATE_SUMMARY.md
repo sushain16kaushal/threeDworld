@@ -13,9 +13,9 @@ Until now every touch effect needed its own code in the app. From this version t
 
 | Channel | What the app does | Uniforms | Config keys now |
 |---|---|---|---|
-| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail` |
-| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity` |
-| `touchKeys` | The finger is followed | `uTouch`, `uTouchVel` (**new**) | `touchGlow`, `wake` |
+| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `aurora`, `blizzard` |
+| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `breath`, `timeStop`, `sleigh`, `smoke`, `countdown` |
+| `touchKeys` | The finger is followed | `uTouch`, `uTouchVel` (**new**) | `touchGlow`, `wake`, `timeStop` |
 | `clockKeys` | The time is kept up to date | `uClockHands` (exists) | `clock` |
 
 A channel is on for a wallpaper while **any** of its keys is above 0 in the config. Read the lists from the server: never
@@ -28,9 +28,9 @@ write the key names into the code, or the next effect needs an APK again.
 
    ```json
    "interactive": {
-     "wipeKeys": ["frost", "steam", "haze", "trail"],
-     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity"],
-     "touchKeys": ["touchGlow", "wake"],
+     "wipeKeys": ["frost", "steam", "haze", "trail", "aurora", "blizzard"],
+     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "breath", "timeStop", "sleigh", "smoke", "countdown"],
+     "touchKeys": ["touchGlow", "wake", "timeStop"],
      "clockKeys": ["clock"]
    }
    ```
@@ -47,7 +47,7 @@ write the key names into the code, or the next effect needs an APK again.
    | `uTouchVel` | vec2 | `(pointer.vx, pointer.vy)` |
 
    Add both to the names the config can never set. Every other new uniform comes from the config through the generic code you have:
-   `steamArea` and `hazeArea` are in `areaBounds`.
+   `steamArea`, `hazeArea` and `auroraArea` are in `areaBounds`, `smokeAt` is in `points`.
 5. **Use the pack's numbers** instead of constants (`defaults` has them for packs that don't set them):
 
    | Key | Default | What it is |
@@ -63,6 +63,23 @@ write the key names into the code, or the next effect needs an APK again.
 
 6. **Turn touches on or off** (`setTouchEventsEnabled`, on the main thread) again when a new shader arrives, not only when the
    wallpaper changes: the new lists can switch a channel on.
+
+## Winter moments (29 December 2026)
+
+The six winter wallpapers got touch effects on the channels above, and the snow falls more naturally. **No code of their own:** the
+new shader, the configs and the lists are enough.
+
+| Wallpaper | Touch | What happens |
+|---|---|---|
+| `winter-window` | Hold; then draw | The glass mists over from the finger, and the finger wipes it. Clears by itself in about 8 s |
+| `winter-window` | Tap the lantern | Out, or lit again (the version 12 `lantern` code) |
+| `winter-clocktower` | Hold | The snow and the second hand stop; tilting looks between the flakes. Letting go: the snow rushes and the clock glows like a bell stroke. A tap stops them for about 3 s |
+| `winter-couple` | Swipe over the sky | Northern lights, mirrored in the lake |
+| `winter-skyline` | Hold | The city's lights fill from the bottom up. Letting go: a volley of fireworks |
+| `winter-santa` | Tap the moon / the chimney | The sleigh flies past / a puff of smoke |
+| `winter-cabin` | Swipe / tap the chimney | A snowstorm that settles into stars in about 14 s / a puff of smoke |
+
+`timeStop` is in two lists: it needs the burst and `uTouch`. `uTouch.w` (age) must keep counting after the finger lifts.
 
 ## Day and night (`anime-sakura`)
 
@@ -88,7 +105,8 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 - **`ACTION_CANCEL`:** call `cancel()`. A tap that became a page swipe must not set anything off.
 - **`fireworksNow` stays** the source of `uFireworks`. The shader now draws a tap's firework only while `uFireworks` is above 0: that is
   always so on a pack with `fireworks`.
-- **Shader compile time.** The shader is about 20% longer. Measure compile and link on the budget phone when a new one arrives. If the
+- **Shader compile time.** The shader is about 20% longer, and the winter moments add more. Setting effects a pack has at 0 to constants before compiling,
+  as the website does (`lib/shaderVariant.ts`), cuts most of it. Measure compile and link on the budget phone when a new one arrives. If the
   wallpaper freezes for long, compile on a shared GL context, or cache the program with `glGetProgramBinary`, and tell us the numbers.
 
 ## Which wallpaper does what
@@ -103,7 +121,7 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 | Steamed glass (drag) | `cybercity-window`, `space-window`, `water-raindrops` |
 | Haze (drag) | `nature-stag`, `nature-oak` |
 | Stardust trail (drag) | `anime-station`, `space-nebula` |
-| Finger light | `space-crystals`, `anime-shrine`, `winter-couple` |
+| Finger light | `space-crystals`, `anime-shrine` |
 | Water wake (drag) | `water-splash`, `water-wave` |
 
 `reference/frames/` is from before this update. There are none for `winter-cabin`, and `cybercity-window`, `space-window`,

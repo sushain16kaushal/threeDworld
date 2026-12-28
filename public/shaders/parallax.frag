@@ -66,7 +66,7 @@
 //   uWind       config.json "wind":      hair, cloth, grass and leaves inside uWindArea sway in the wind
 //   uWindArea   config.json "windArea" [x0, y0, x1, y1] in texture UV: vec4(x0, 1.0 - y1, x1, 1.0 - y0)
 //   uPetals     config.json "petals":    cherry blossom petals drift down at three depths, hidden behind near objects
-//   uSnow       config.json "snow":      snow at five depths, hidden behind near objects, 0 = off
+//   uSnow       config.json "snow":      snow at six depths, hidden behind near objects, 0 = off
 //   uSnowFront  config.json "snowFront": depth of the nearest flakes (1 = in front of everything)
 //   uFrost      config.json "frost":     frost on the glass over uFrostArea, wiped off by uWipe
 //   uFrostArea  config.json "frostArea" [x0, y0, x1, y1] in texture UV: vec4(x0, 1.0 - y1, x1, 1.0 - y0)
@@ -127,6 +127,13 @@
 //   uTrail      config.json "trail":      uWipe as a trail of glowing stardust
 //   uTouchGlow  config.json "touchGlow":  a light at uTouch that shines on the surfaces around it
 //   uWake       config.json "wake":       water dragged along and rippling around uTouch
+//   uBreath     config.json "breath":     holding (uBursts) fogs up the frosted window, a finger draws in it (uWipe)
+//   uTimeStop   config.json "timeStop":   the snow hangs still while a finger is down (uTouch), or a while after a tap (uBursts)
+//   uAurora     config.json "aurora":     northern lights where a finger drew them (uWipe), mirrored in uAuroraArea
+//   uCountdown  config.json "countdown":  holding (uBursts) fills the lights in uPowerArea from the bottom, then fireworks
+//   uBlizzard   config.json "blizzard":   a drag (uWipe) whips up a storm that dies down to a starry sky above uHorizon
+//   uSleigh     config.json "sleigh":     a tap on the moon at uFlareAt (uBursts): a sleigh flies past it
+//   uSmoke      config.json "smoke":      smoke from a chimney at uSmokeAt, more of it after a tap there (uBursts)
 //   uDayNight   config.json "dayNight":   a swipe turns a sunset picture into day or night. Its sun is at uFlareAt
 //   uHorizon    config.json "horizon":    where the sky ends, from the top (0..1)
 //   uTimeOfDay  -1 = day, 0 = the picture as it is, 1 = night (lib/interact.ts). Never set: 0, no effect
@@ -245,6 +252,15 @@ uniform float uWake;
 uniform float uDayNight;
 uniform float uHorizon;
 uniform float uTimeOfDay;
+uniform float uBreath;
+uniform float uTimeStop;
+uniform float uAurora;
+uniform vec4 uAuroraArea;
+uniform float uCountdown;
+uniform float uBlizzard;
+uniform float uSleigh;
+uniform float uSmoke;
+uniform vec2 uSmokeAt;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -800,21 +816,65 @@ vec3 lensFlare(vec2 base, vec2 k, vec2 center) {
 }
 
 // ---- Snow (uSnow) ----
-// One layer of snowflakes: soft round dots swaying as they fall. `soft` = how blurred (0..1),
-// `radius` in cells. A flake never reaches past its cell. Returns coverage.
-float snowLayer(vec2 p, float cells, float speed, float density, float radius, float soft, float seed) {
-  vec2 q = vec2(p.x, p.y * TALL) * cells;
-  q += vec2(0.18 * speed, speed) * uTime; // v runs bottom-up: falls, and drifts left
-  q.y += hash(vec2(floor(q.x), seed)) * 7.0; // each column its own rows, so no lines show
+// The snow's own clock (it can stop, see stopTime), how far a flake smears along its fall, and how still it is.
+float snowTime = 0.0;
+float snowSmear = 0.16;
+float snowStill = 0.0;
+
+// How far the wind has carried the air by time t, in image widths: gusts and lulls. (Added up over time
+// already, so that a gust never makes the flakes jump.)
+float windRun(float t) {
+  return 0.07 * t + 0.2 * sin(t * 0.23) + 0.07 * sin(t * 0.61 + 1.3) + 0.025 * sin(t * 1.37);
+}
+
+// One layer of snowflakes. `fall` = its speed in image widths per second, `radius` in cells, `soft` = how
+// blurred (0..1). What keeps it from looking like a pattern: every column falls at its own speed, eddies
+// carry neighbours along together, it's thick in some places and thin in others, and each flake tumbles.
+// A flake never reaches past its cell. Returns coverage.
+float snowLayer(vec2 p, float cells, float fall, float density, float radius, float soft, float seed) {
+  float t = snowTime;
+  vec2 s = vec2(p.x, p.y * TALL);
+  vec2 eddy = s * 2.4 + seed * 3.7;
+  s += 0.05 * (vec2(noise(eddy + vec2(0.13, 0.19) * t), noise(eddy + vec2(31.0 - 0.15 * t, 0.11 * t))) - 0.5);
+  s.x += windRun(t) * (0.35 + fall * 4.5); // v runs bottom-up: falls, and drifts left
+  vec2 q = s * cells;
+  float column = hash(vec2(floor(q.x), seed));
+  q.y += t * fall * cells * (0.7 + 0.6 * column) + column * 57.0;
   vec2 cell = floor(q);
   float r = hash(cell + seed);
-  if (r > density) return 0.0;
+  if (r > density * smoothstep(0.2, 0.75, noise(cell * 0.21 + seed)) * 1.5) return 0.0;
   float r2 = hash(cell + seed + 17.0);
-  float size = radius * (0.55 + 0.45 * r2);
+  float r3 = hash(cell + seed + 29.0);
+  float size = radius * (0.4 + 0.6 * r2 * r2);
+  vec2 room = vec2(0.46 - radius, 0.4 - radius);
   vec2 f = fract(q) - 0.5;
-  f.x -= (0.42 - radius) * sin(uTime * (0.5 + 0.7 * r2) + r * 50.0);
-  f.y -= (0.42 - radius) * (r2 * 2.0 - 1.0);
-  return (1.0 - smoothstep(size * (1.0 - soft), size, length(f))) * (0.65 + 0.35 * r / density);
+  f.x -= room.x * (0.65 * sin(t * (0.4 + 0.6 * r2) + r3 * 40.0) + 0.35 * sin(t * (1.1 + 0.9 * r3) + r2 * 40.0));
+  f.y -= room.y * (r3 * 1.4 - 0.7);
+  f.y /= 1.0 + min(snowSmear * fall * 9.0, room.y / radius);
+  f = rotate(f, r3 * 6.28318 + t * (r2 - 0.5) * 2.0);
+  float turn = abs(cos(t * (0.7 + 1.3 * r3) + r2 * 20.0)); // seen flat, then edge-on
+  f.x /= 0.6 + 0.4 * turn;
+  float glint = 0.65 + 0.35 * turn + 0.5 * snowStill * pow(turn, 8.0);
+  return (1.0 - smoothstep(size * (1.0 - soft), size, length(f))) * (0.5 + 0.5 * r2) * glint;
+}
+
+// All of it, from far to near up to uSnowFront: each layer is hidden behind what's nearer. It has no light of
+// its own: pale and faint in the dark, bright and warm in front of a lamp.
+vec3 fallingSnow(vec3 color, vec2 uv, vec2 base, vec2 k, float depth) {
+  float a = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float n = float(i) / 5.0; // 0 = farthest
+    float d = mix(0.07, 1.0, n * (0.55 + 0.45 * n)) * uSnowFront;
+    float cells = 46.0 * pow(0.074, n);
+    float flake = snowLayer(base + k * (d - uFocusDepth), cells, 0.042 + 0.2 * n * n, mix(0.5, 0.16, n),
+                            0.13 + 0.05 * n, mix(0.65, 0.95, n * n), 3.0 + 2.0 * float(i));
+    // The nearest are out of focus: big and faint.
+    a = max(a, flake * mix(0.75, 1.0, sin(n * 3.14159)) * (1.0 - 0.6 * smoothstep(0.7, 1.0, n)) * (1.0 - smoothstep(d, d + 0.05, depth)));
+  }
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  float lit = smoothstep(0.04, 0.45, max(around.r, 0.8 * around.b));
+  vec3 snow = vec3(0.6, 0.7, 0.9) * (0.75 + 0.3 * lit) + around * vec3(0.75, 0.55, 0.35);
+  return mix(color, min(snow, vec3(1.15)), min(a * (0.6 + 0.55 * lit) * (1.0 + 0.35 * snowStill), 1.0) * uSnow);
 }
 
 // ---- Frost (uFrost) ----
@@ -845,12 +905,30 @@ vec3 frostedGlass(vec3 color, vec2 uv, vec2 g, float depth) {
   float wiped = texture2D(uWipe, g).r;
   // The ice breaks the wiped edge up a little (never where nothing was wiped).
   float clear = smoothstep(0.2, 0.6, wiped + (0.6 * noise(q * 22.0) + 0.4 * noise(q * 55.0) - 0.5) * 0.45 * smoothstep(0.0, 0.2, wiped));
-  float cover = clamp((0.62 + 0.38 * edge) * uFrost, 0.0, 1.0) * glass * (1.0 - clear);
+  // With uBreath the middle of the pane is nearly clear, until someone breathes on it.
+  float cover = clamp((mix(0.62, 0.14, uBreath) + mix(0.38, 0.8, uBreath) * edge) * uFrost, 0.0, 1.0) * glass * (1.0 - clear);
+  float fog = 0.0;
+  if (uBreath > 0.0) {
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      if (b.w <= 0.0) continue;
+      float t = clamp(b.z / max(uBurstLifeSec, 0.001), 0.0, 1.0);
+      float warmth = b.z < 0.0 ? smoothstep(0.2, 0.95, -b.z) : smoothstep(0.95, 1.75, b.w);
+      vec2 d = (g - b.xy) * vec2(1.0, TALL);
+      // Dries from the outside in, unevenly.
+      float reach = (0.17 + 0.3 * warmth) * (1.0 - 0.55 * t * t) + 0.06 * (warp - 0.5) + 0.02 * (noise(q * 40.0) - 0.5);
+      fog = max(fog, warmth * (1.0 - smoothstep(reach * 0.45, reach, length(d))) * (1.0 - t * t * t));
+    }
+    // A finger just drawn through it leaves its line; older ones fog over.
+    fog *= glass * uBreath * (1.0 - smoothstep(0.5, 0.75, wiped));
+    cover = max(cover, fog * 0.93);
+  }
   vec3 blurred = texture2D(uBlur, clamp(uv + (vec2(warp, grain) - 0.5) * 0.03, 0.0, 1.0)).rgb;
-  vec3 frosted = blurred * 0.85 + vec3(0.5, 0.64, 0.85) * (0.1 + 0.5 * ice * (0.35 + 0.65 * edge));
+  vec3 frosted = blurred * 0.85 + vec3(0.5, 0.64, 0.85) * (0.1 + 0.5 * ice * (0.35 + 0.65 * edge) * (1.0 - fog) + 0.3 * fog);
   color = mix(color, frosted, cover);
   // Water pushed to the rim of the wiped patch catches the light.
   float rim = clear * (1.0 - clear) * 4.0;
+  rim *= mix(1.0, max(fog, edge), uBreath);
   return color + vec3(0.5, 0.62, 0.8) * rim * glass * uFrost * 0.22;
 }
 
@@ -932,12 +1010,13 @@ float lanternReach(vec2 uv, float depth) {
   // Warm by area (uBlur), not by pixel: a lamp's white core would drop out of its own light.
   vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
   float warm = smoothstep(0.0, 0.2, around.r - around.b) * smoothstep(0.03, 0.1, depth);
+  warm *= 1.0 - step(0.001, uFrost); // what's warm behind a window has its own lights
   return max(body * near, max(near * exp(-d2 * 2.5), warm * exp(-d2 * 1.8) * 0.85));
 }
 vec3 lanternLight(vec3 color, float reach) {
   float luma = dot(color, vec3(0.299, 0.587, 0.114));
   // Out: only the city's violet light is left on it. Bright things lose the most.
-  vec3 dark = vec3(0.55, 0.38, 0.9) * luma / (1.0 + 4.0 * luma);
+  vec3 dark = mix(vec3(0.55, 0.38, 0.9), vec3(0.4, 0.5, 0.78), step(0.001, uFrost)) * luma / (1.0 + 4.0 * luma);
   color = mix(color, dark, reach * clamp(uLantern.y, 0.0, 1.0) * uLantern.x);
   return color * (1.0 + reach * max(-uLantern.y, 0.0) * uLantern.x);
 }
@@ -1247,6 +1326,22 @@ vec4 allFireworks(vec2 p) {
     vec4 b = uBursts[i];
     if (b.w > 0.0) sum += firework((p - b.xy) * vec2(1.0, TALL), b.z, b.w, fract(b.x * 7.3 + b.y * 3.7) * 10.0);
   }
+  if (uCountdown > 0.0) {
+    // A long hold sends up more, one after another.
+    vec4 best = vec4(0.0);
+    for (int i = 0; i < 4; i++) if (uBursts[i].z >= FW_RISE && uBursts[i].w > best.w) best = uBursts[i];
+    float power = smoothstep(1.2, 1.9, best.w) * uCountdown;
+    for (int i = 0; i < 3; i++) {
+      if (power <= 0.0) break;
+      float fi = float(i);
+      float seed = fract(best.x * 9.1 + best.y * 5.3 + fi * 0.37);
+      float late = 0.2 + 0.27 * fi;
+      float a = best.z - FW_RISE - late;
+      a = a < 0.0 ? FW_RISE + a : FW_RISE + a * FW_LIFE / (FW_LIFE - late); // done when the touch's own is
+      vec2 at = vec2(0.2 + 0.3 * fi + 0.12 * (seed - 0.5), 0.68 + 0.18 * fract(seed * 5.7));
+      if (a > 0.0) sum += firework((p - at) * vec2(1.0, TALL), a, 0.9 + 0.4 * seed, seed * 10.0) * power;
+    }
+  }
   return sum;
 }
 
@@ -1467,7 +1562,226 @@ vec3 clockFace(vec3 color, vec2 uv) {
   float ink = max(max(mark, ring), max(clockHand(d, uClockHands.x, 0.5, 0.05), clockHand(d, uClockHands.y, 0.76, 0.036)));
   ink = max(ink, 1.0 - smoothstep(0.06, 0.075, r));
   color = mix(color, vec3(0.13, 0.08, 0.05), ink * uClock * 0.92);
-  return mix(color, vec3(0.62, 0.12, 0.08), clockHand(d, uClockHands.z, 0.8, 0.014) * uClock);
+  return mix(color, vec3(0.62, 0.12, 0.08), clockHand(d, uClockHands.z - (uTime - snowTime) / 60.0, 0.8, 0.014) * uClock);
+}
+
+// ---- Time stands still (uTimeStop) ----
+const float STOP_TAP = 3.0; // seconds after a tap
+// Holding (size above this when it ends) or just a tap.
+const float STOP_HELD = 0.9;
+// Sets the snow's clock. uTouch.w runs on after the finger lifts, so uTime - uTouch.w stays the moment it came
+// down: the snow waits there, and catches up in a rush.
+void stopTime() {
+  float still = smoothstep(0.0, 1.0, uTouch.z);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w > 0.0 && b.w < STOP_HELD && b.z >= 0.0) still = max(still, 1.0 - smoothstep(STOP_TAP, STOP_TAP + 0.6, b.z));
+  }
+  still *= step(0.001, uTimeStop);
+  snowTime = uTime - uTouch.w * still;
+  snowStill = still;
+  float moving = 4.0 * still * (1.0 - still);
+  snowSmear = mix(0.16, 0.0, still) + 2.5 * moving * step(0.5, uTouch.w);
+}
+// The bell as time goes on: a wave of light from the clock at uClockArea.
+vec3 bellWave(vec3 color, vec2 uv) {
+  vec2 d = (uv - uClockArea.xy) * vec2(1.0, TALL);
+  float r = length(d);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w <= 0.0 || b.z < 0.0) continue;
+    float t = b.w < STOP_HELD ? b.z - STOP_TAP : b.z;
+    if (t <= 0.0 || t > 2.0) continue;
+    float left = 1.0 - t / 2.0;
+    float x = r - 0.75 * t;
+    float x2 = r - 0.75 * (t - 0.35);
+    float wave = exp(-x * x * 260.0) + 0.5 * exp(-x2 * x2 * 260.0) * step(0.35, t);
+    color += (color * 1.1 + vec3(0.1, 0.075, 0.035)) * wave * left * left * uTimeStop;
+    color += color * exp(-r * r * 30.0) * exp(-t * 3.0) * 0.45 * uTimeStop;
+  }
+  return color;
+}
+
+// ---- Northern lights (uAurora) ----
+// Curtains of light standing on the line the finger drew: green at the hem, violet above, in fine upright rays
+// that wander along the folds. Returns light. A faint one is always there.
+vec3 auroraLight(vec2 p) {
+  float t = uTime;
+  float fold = 0.05 * (noise(vec2(p.x * 3.0 + t * 0.08, t * 0.1)) - 0.5) + 0.02 * (noise(vec2(p.x * 9.0 - t * 0.15, 4.0)) - 0.5);
+  float hem = 0.0;
+  float high = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float n = float(i) / 9.0;
+    float m = texture2D(uWipe, clamp(p - vec2(0.0, 0.19 * n + fold), 0.0, 1.0)).r;
+    m = m * m * (3.0 - 2.0 * m);
+    hem += m * (1.0 - n) * (1.0 - n);
+    high += m * n * (1.0 - n);
+  }
+  float idle = exp(-pow((p.y - 0.68 - 1.5 * fold - 0.05 * sin(p.x * 4.0 + 0.5)) * 11.0, 2.0)) * (0.35 + 0.65 * noise(vec2(p.x * 2.0 - t * 0.05, 9.0)));
+  hem = hem / 3.3 + 0.13 * idle;
+  high = high / 1.65 + 0.09 * idle;
+  float x = p.x + fold * 1.5;
+  float rays = 0.45 * noise(vec2(x * 38.0 + t * 0.35, p.y * 2.0 + t * 0.1)) + 0.35 * noise(vec2(x * 90.0 - t * 0.5, p.y * 3.0)) + 0.2;
+  rays *= 0.55 + 0.9 * smoothstep(0.25, 0.75, noise(vec2(x * 6.0 - t * 0.22, t * 0.13)));
+  return (vec3(0.12, 1.0, 0.5) * hem + vec3(0.1, 0.55, 0.75) * hem * high + vec3(0.62, 0.2, 0.95) * high) * rays * (0.3 + 0.7 * rays) * 1.4;
+}
+vec3 northernLights(vec3 color, vec2 uv, vec2 sky, float depth) {
+  float above = smoothstep(1.0 - uHorizon - 0.015, 1.0 - uHorizon + 0.05, uv.y) * (1.0 - smoothstep(0.03, 0.08, depth));
+  if (above > 0.0) color += auroraLight(sky) * above * uAurora;
+  // In the lake: the same lights upside down, drawn out and blurred by the ice.
+  float lake = smoothstep(uAuroraArea.y, uAuroraArea.y + 0.05, uv.y) * (1.0 - smoothstep(uAuroraArea.w - 0.012, uAuroraArea.w, uv.y))
+             * (1.0 - smoothstep(0.35, 0.45, depth));
+  if (lake > 0.0) {
+    vec2 m = vec2(sky.x + 0.02 * (noise(vec2(uv.x * 20.0, uv.y * 260.0)) - 0.5), 1.0 - uHorizon + 0.06 + (uAuroraArea.w - uv.y) * 2.6);
+    color += auroraLight(m) * lake * uAurora * 0.32;
+  }
+  // The snow and the figures take a little of its light.
+  float sum = texture2D(uWipe, vec2(0.25, 0.7)).r + texture2D(uWipe, vec2(0.5, 0.7)).r + texture2D(uWipe, vec2(0.75, 0.7)).r
+            + texture2D(uWipe, vec2(0.25, 0.85)).r + texture2D(uWipe, vec2(0.5, 0.85)).r + texture2D(uWipe, vec2(0.75, 0.85)).r;
+  return color * (1.0 + vec3(0.02, 0.3, 0.16) * min(sum * 0.5, 1.0) * (1.0 - above) * uAurora);
+}
+
+// ---- Countdown (uCountdown) ----
+// Held: the city goes dim, then its lights come back floor by floor from the bottom of uPowerArea to the top.
+// Let go: they flare, and so does what's bright close by (glasses, a lantern).
+vec3 countdownLights(vec3 color, vec2 uv, float depth, float luma) {
+  float charge = 0.0;
+  float flare = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w <= 0.0) continue;
+    if (b.z < 0.0) charge = max(charge, -b.z);
+    else flare = max(flare, smoothstep(0.8, 1.9, b.w) * exp(-max(b.z - FW_RISE, 0.0) * 2.2));
+  }
+  charge = max(charge - 0.05, 0.0) / 0.95;
+  float city = (1.0 - smoothstep(0.3, 0.42, depth)) * uCountdown;
+  float h = (uv.y - uPowerArea.y) / max(uPowerArea.w - uPowerArea.y, 0.001);
+  float on = smoothstep(0.03, 0.18, charge);
+  float built = smoothstep(0.015, 0.05, depth); // the open sky only goes a little darker
+  float level = charge * 1.12 - 0.04;
+  float filled = 1.0 - smoothstep(level - 0.02, level + 0.02, h + 0.05 * (hash(vec2(floor(uv.x * 34.0), 2.0)) - 0.5));
+  float lamps = smoothstep(0.16, 0.5, luma);
+  vec3 held = color * mix(0.3, 1.0 + 1.1 * lamps, filled);
+  held = mix(color * 0.72, held, built);
+  held += vec3(1.0, 0.72, 0.35) * built * exp(-pow((h - level) * 16.0, 2.0)) * (0.06 + 0.7 * lamps) * step(h, 1.15);
+  color = mix(color, held, on * city);
+  color += color * lamps * flare * city * 1.3;
+  return color + color * smoothstep(0.5, 0.85, luma) * flare * (1.0 - city) * 0.8;
+}
+
+// ---- Smoke (uSmoke) ----
+// Thin smoke curling up from uSmokeAt, thicker for a while after a tap near it.
+vec3 chimneySmoke(vec3 color, vec2 base, vec2 k) {
+  float d = texture2D(uDepth, uSmokeAt - vec2(0.0, 0.015)).r; // the chimney's own depth
+  vec2 p = (base + k * (d - uFocusDepth) - uSmokeAt) * vec2(1.0, TALL);
+  if (p.y < -0.01 || p.y > 0.75) return color;
+  float puff = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w <= 0.0 || b.z < 0.0 || length((b.xy - uSmokeAt) * vec2(1.0, TALL)) > 0.24) continue;
+    float front = b.z * 0.24; // how high the puff has risen
+    puff = max(puff, smoothstep(front + 0.03, front - 0.05, p.y) * smoothstep(front - 0.55, front - 0.1, p.y) * (1.0 - smoothstep(0.6, 1.0, burstTime(b))));
+  }
+  float up = p.y;
+  float t = uTime;
+  float bend = up * (0.22 + 0.12 * sin(t * 0.23)) + 0.07 * up * sin(up * 11.0 - t * 1.1) + 0.05 * (noise(vec2(up * 7.0 - t * 0.55, 3.0)) - 0.5) * smoothstep(0.0, 0.2, up);
+  float width = 0.018 + 0.15 * up + 0.03 * puff;
+  float x = (p.x + bend) / width;
+  vec2 q = vec2((p.x + bend) * 13.0, up * 11.0 - t * 1.3);
+  float n = 0.6 * noise(q + 0.8 * noise(q * 1.7 + 5.0)) + 0.4 * noise(q * 2.6 + 11.0);
+  float body = exp(-x * x * 1.6) * smoothstep(0.18, 0.75, n) * smoothstep(-0.005, 0.03, up);
+  float a = body * (0.42 * exp(-up * 4.0) + 0.62 * puff * exp(-up * 1.6)) * uSmoke;
+  // Paler against a bright sky, or it wouldn't show there.
+  float bright = smoothstep(0.2, 0.5, dot(color, vec3(0.3, 0.59, 0.11)));
+  return mix(color, mix(vec3(0.5, 0.56, 0.7), vec3(0.82, 0.83, 0.9), bright) + 0.25 * n, min(a * (1.0 + 0.5 * bright), 0.85));
+}
+
+// ---- Sleigh (uSleigh) ----
+float limb(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+// A galloping reindeer, facing right, about 0.35 long. Returns the distance to it.
+float reindeer(vec2 p, float gait) {
+  float c = cos(gait);
+  float s = sin(gait);
+  float d = limb(p, vec2(-0.09, 0.0), vec2(0.065, 0.012)) - 0.05;
+  d = min(d, limb(p, vec2(0.075, 0.02), vec2(0.13, 0.11)) - 0.03);
+  d = min(d, limb(p, vec2(0.135, 0.118), vec2(0.185, 0.1)) - 0.021);
+  d = min(d, limb(p, vec2(0.125, 0.13), vec2(0.09, 0.215)) - 0.006);
+  d = min(d, limb(p, vec2(0.108, 0.172), vec2(0.145, 0.215)) - 0.005);
+  d = min(d, limb(p, vec2(0.07, -0.01), vec2(0.115 + 0.055 * c, -0.115 + 0.03 * s)) - 0.01);
+  d = min(d, limb(p, vec2(0.05, -0.01), vec2(0.085 - 0.055 * s, -0.115 + 0.03 * c)) - 0.01);
+  d = min(d, limb(p, vec2(-0.09, -0.01), vec2(-0.135 - 0.055 * c, -0.115 - 0.03 * s)) - 0.011);
+  return min(d, limb(p, vec2(-0.075, -0.01), vec2(-0.1 + 0.055 * s, -0.12 + 0.025 * c)) - 0.011);
+}
+float santaSleigh(vec2 p) {
+  float d = limb(p, vec2(-0.96, 0.005), vec2(-0.58, -0.01)) - 0.07;
+  d = min(d, limb(p, vec2(-0.57, -0.02), vec2(-0.48, 0.085)) - 0.033);
+  d = min(d, limb(p, vec2(-0.98, 0.0), vec2(-1.03, 0.14)) - 0.035);
+  d = min(d, limb(p, vec2(-1.04, -0.125), vec2(-0.52, -0.125)) - 0.009);
+  d = min(d, limb(p, vec2(-0.52, -0.125), vec2(-0.44, -0.06)) - 0.009);
+  d = min(d, limb(p, vec2(-0.86, -0.12), vec2(-0.84, -0.05)) - 0.008);
+  d = min(d, limb(p, vec2(-0.64, -0.12), vec2(-0.66, -0.05)) - 0.008);
+  d = min(d, limb(p, vec2(-0.7, 0.05), vec2(-0.685, 0.13)) - 0.066);
+  d = min(d, length(p - vec2(-0.67, 0.222)) - 0.042);
+  d = min(d, limb(p, vec2(-0.68, 0.25), vec2(-0.75, 0.27)) - 0.02);
+  d = min(d, limb(p, vec2(-0.67, 0.14), vec2(-0.58, 0.11)) - 0.022);
+  d = min(d, length((p - vec2(-0.875, 0.12)) * vec2(1.0, 0.9)) - 0.105);
+  return min(d, limb(p, vec2(-0.59, 0.1), vec2(0.8, 0.035)) - 0.0028); // the reins
+}
+const float SLEIGH_SIZE = 0.115; // half its length, in UV across the image
+// Where the path runs at x, from the moon's centre: over its middle, a little lower at both ends.
+float sleighPath(float x, float seed) {
+  return 0.012 - 0.32 * x * x + 0.05 * x + 0.02 * (seed - 0.5);
+}
+vec3 sleighRide(vec3 color, vec2 p, float depth) {
+  vec4 ride = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w > 0.0 && b.z >= 0.0 && length((b.xy - uFlareAt) * vec2(1.0, TALL)) < 0.19 && (ride.w <= 0.0 || b.z < ride.z)) ride = b;
+  }
+  float t = burstTime(ride);
+  if (ride.w <= 0.0 || t >= 1.0) return color;
+  float open = (1.0 - smoothstep(0.12, 0.2, depth)) * uSleigh; // in front of the moon, behind the roof
+  float seed = fract(ride.x * 7.7 + ride.y * 3.1);
+  vec2 d = (p - uFlareAt) * vec2(1.0, TALL);
+  // Slows down a little in front of the moon.
+  float u = min(t / 0.86, 1.0) * 2.0 - 1.0;
+  float x = 0.75 * (0.62 * u + 0.38 * u * u * u);
+  float bob = 0.004 * sin(uTime * 3.1);
+
+  // Gold dust along the path behind it, sinking and going out.
+  float behind = x - SLEIGH_SIZE * 0.8 - d.x;
+  if (behind > 0.0) {
+    float path = sleighPath(d.x, seed) - 0.09 * behind * behind;
+    float spread = 0.012 + 0.07 * behind;
+    float dy = (d.y - path) / spread;
+    vec2 q = vec2(d.x * 95.0, d.y * 95.0 + uTime * 0.5);
+    vec2 cell = floor(q);
+    float h = hash(cell + 3.0);
+    vec2 f = fract(q) - 0.5 - 0.5 * (vec2(hash(cell + 7.0), hash(cell + 13.0)) - 0.5);
+    float speck = exp(-dot(f, f) * 42.0) * step(h, 0.55) * pow(0.5 + 0.5 * sin(uTime * (4.0 + 6.0 * h) + h * 70.0), 2.0);
+    float fade = exp(-behind * 3.6) * (1.0 - smoothstep(0.86, 1.0, t));
+    color += (vec3(1.0, 0.72, 0.3) * speck * 2.6 + vec3(1.0, 0.6, 0.22) * 0.24) * exp(-dy * dy) * fade * open;
+  }
+
+  vec2 at = vec2(x, sleighPath(x, seed) + bob);
+  vec2 q = rotate(d - at, -atan(0.05 - 0.64 * x)) / SLEIGH_SIZE;
+  if (max(abs(q.x) - 1.15, abs(q.y) - 0.4) < 0.0) {
+    float shape = santaSleigh(q);
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      shape = min(shape, reindeer(q - vec2(-0.12 + 0.37 * fi, 0.02 + 0.012 * sin(uTime * 9.0 + fi * 2.0)), uTime * 11.0 + fi * 1.7));
+    }
+    // A silhouette, with the moon's light on its edge.
+    float body = 1.0 - smoothstep(-0.006, 0.007, shape);
+    float edge = smoothstep(-0.022, 0.0, shape) * body;
+    color = mix(color, vec3(0.02, 0.025, 0.06) + vec3(0.42, 0.5, 0.7) * edge * smoothstep(0.1, 0.3, abs(x)), body * open);
+    vec2 nose = q - vec2(0.825, 0.125);
+    color += vec3(1.0, 0.18, 0.1) * (exp(-dot(nose, nose) * 2500.0) + 0.4 * exp(-dot(nose, nose) * 160.0)) * open;
+  }
+  return color;
 }
 
 // ---- Time of day (uDayNight) ----
@@ -1498,6 +1812,53 @@ float nightStars(vec2 p, float cells, float density, float seed) {
   vec2 d = fract(q) - 0.25 - 0.5 * vec2(r2, hash(cell + seed + 13.0));
   float size = mix(0.05, 0.1, r2 * r2) * cells / 40.0;
   return exp(-dot(d, d) / (size * size)) * (0.35 + 0.65 * r2) * (0.75 + 0.25 * sin(uTime * (1.0 + 2.5 * r2) + r2 * 50.0));
+}
+
+// ---- Blizzard (uBlizzard) ----
+// How much of the picture a finger has lately drawn over is how hard it storms: it dies down as the mask fades.
+float stormLevel() {
+  float sum = 0.0;
+  for (int i = 0; i < 4; i++)
+    for (int j = 0; j < 4; j++) sum += texture2D(uWipe, vec2(0.14 + 0.24 * float(i), 0.17 + 0.2 * float(j))).r;
+  return sum / 16.0;
+}
+// Driven snow: streaks along the wind, never at rest.
+float drivenSnow(vec2 p, float cells, float speed, float seed) {
+  vec2 s = rotate(vec2(p.x, p.y * TALL), -0.42 - 0.1 * noise(p * 2.0 + vec2(uTime * 0.7, seed)));
+  s.y += 0.04 * noise(vec2(s.x * 3.0 + uTime * 1.6, seed));
+  vec2 q = s * vec2(cells * 0.36, cells);
+  float row = floor(q.y);
+  q.x += uTime * speed * cells * 0.36 * (0.75 + 0.5 * hash(vec2(row, seed))) + hash(vec2(row, seed + 3.0)) * 31.0;
+  vec2 cell = floor(q);
+  float r = hash(cell + seed);
+  if (r > 0.42) return 0.0;
+  vec2 f = fract(q) - 0.5;
+  f.y -= (hash(cell + seed + 9.0) - 0.5) * 0.6;
+  return (1.0 - smoothstep(0.02, 0.17, abs(f.y))) * (1.0 - smoothstep(0.1, 0.45, abs(f.x))) * (0.4 + 1.4 * r);
+}
+vec3 blizzard(vec3 color, vec2 uv, vec2 base, vec2 k, float depth) {
+  float level = stormLevel();
+  if (level <= 0.0) return color;
+  float storm = smoothstep(0.05, 0.27, level) * uBlizzard;
+  // As it clears: stars, more than there were.
+  vec2 far = base - k * uFocusDepth;
+  float clearing = smoothstep(0.0, 0.05, level) * (1.0 - smoothstep(0.07, 0.17, level)) * uBlizzard;
+  float sky = smoothstep(1.0 - uHorizon, 1.0 - uHorizon + 0.12, uv.y) * (1.0 - smoothstep(0.02, 0.05, depth));
+  if (clearing > 0.0) {
+    color *= mix(1.0, 0.72, clearing * sky);
+    color += vec3(0.85, 0.92, 1.0) * (nightStars(far, 34.0, 0.35, 3.0) + 0.7 * nightStars(far, 60.0, 0.35, 19.0)) * clearing * sky;
+  }
+  // Whiteout: thicker the farther away, in banks that race past. Lit windows still show, blurred.
+  vec2 q = vec2(uv.x, uv.y * TALL);
+  float bank = 0.6 * noise(q * vec2(2.2, 4.0) + vec2(uTime * 1.5, -uTime * 0.35)) + 0.4 * noise(q * vec2(5.0, 11.0) + vec2(uTime * 2.7, -uTime * 0.6));
+  vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
+  float lamp = smoothstep(0.2, 0.5, color.r - color.b) * smoothstep(0.5, 0.8, color.r) * smoothstep(0.02, 0.06, depth);
+  vec3 white = vec3(0.5, 0.58, 0.72) * (0.8 + 0.35 * bank) + vec3(0.9, 0.5, 0.2) * smoothstep(0.02, 0.3, around.r - around.b) * smoothstep(0.02, 0.06, depth) * 0.3;
+  float thick = mix(0.97, 0.3, smoothstep(0.0, 0.7, depth)) * (0.72 + 0.5 * bank);
+  color = mix(color, white, clamp(thick * (1.0 - 0.6 * lamp), 0.0, 0.96) * storm);
+  float flakes = max(drivenSnow(base + k * (0.2 - uFocusDepth), 60.0, 0.9, 3.0) * 0.6,
+                 max(drivenSnow(base + k * (0.55 - uFocusDepth), 32.0, 1.4, 5.0) * 0.8, drivenSnow(base + k * (1.0 - uFocusDepth), 13.0, 2.2, 7.0) * 0.6));
+  return mix(color, vec3(0.9, 0.94, 1.0), min(flakes, 1.0) * storm);
 }
 
 // The moon: a disc with soft grey seas, and its glow. Returns vec4(colour, coverage); the glow is in `glow`.
@@ -1591,6 +1952,8 @@ vec3 timeOfDay(vec3 sunset, vec3 color, vec2 ground, vec2 at, vec2 far, float op
 }
 
 void main() {
+  snowTime = uTime;
+  if (uTimeStop > 0.0) stopTime();
   // A hovering car fits the screen by itself (carFit): the picture behind it just covers it.
   float fit = uHover > 0.0 ? 0.0 : uFit;
   // ---- Framing ----
@@ -1936,6 +2299,11 @@ void main() {
     lit = power.a;
   }
 
+  // ---- Countdown: the city charges up under a held finger ----
+  if (uCountdown > 0.0) {
+    color = countdownLights(color, uv, depth, luma);
+  }
+
   // ---- Fog: haze drifting sideways, only in the far distance ----
   float far = 1.0 - smoothstep(0.15, 0.55, depth);
   vec2 fogUv = vec2(uv.x * 3.0 + uTime * 0.04, uv.y * 5.0);
@@ -1973,19 +2341,20 @@ void main() {
     color = mix(color, petal.rgb * light, petal.a * uPetals);
   }
 
-  // ---- Snow: five depths up to uSnowFront, small and quick to blur far away, big and soft near ----
-  if (uSnow > 0.0) {
-    vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
-    vec3 snow = vec3(0.72, 0.8, 0.95) + around * 0.5; // lit by the lights around it
-    float d1 = 0.12 * uSnowFront, d2 = 0.3 * uSnowFront, d3 = 0.55 * uSnowFront, d4 = 0.8 * uSnowFront;
-    float a = snowLayer(base + k * (d1 - uFocusDepth), 34.0, 1.5, 0.5, 0.13, 0.7, 3.0) * 0.5 * (1.0 - smoothstep(d1, d1 + 0.05, depth));
-    a = max(a, snowLayer(base + k * (d2 - uFocusDepth), 21.0, 1.4, 0.45, 0.13, 0.6, 5.0) * 0.65 * (1.0 - smoothstep(d2, d2 + 0.05, depth)));
-    a = max(a, snowLayer(base + k * (d3 - uFocusDepth), 13.0, 1.2, 0.4, 0.13, 0.55, 7.0) * 0.8 * (1.0 - smoothstep(d3, d3 + 0.05, depth)));
-    a = max(a, snowLayer(base + k * (d4 - uFocusDepth), 7.5, 0.95, 0.3, 0.13, 0.7, 9.0) * 0.8 * (1.0 - smoothstep(d4, d4 + 0.05, depth)));
-    // The nearest flakes are out of focus, so big, faint and few.
-    a = max(a, snowLayer(base + k * (uSnowFront - uFocusDepth), 4.0, 0.75, 0.2, 0.17, 0.9, 11.0) * 0.5 * (1.0 - smoothstep(uSnowFront, uSnowFront + 0.05, depth)));
-    color = mix(color, snow, a * uSnow);
+  // ---- Winter: northern lights, a chimney's smoke, a sleigh, the bell ----
+  if (uAurora > 0.0) color = northernLights(color, uv, base - k * uFocusDepth, depth);
+  if (uSleigh > 0.0) color = sleighRide(color, base + k * (uBurstDepth - uFocusDepth), depth);
+  if (uSmoke > 0.0) color = chimneySmoke(color, base, k);
+  if (uTimeStop > 0.0) {
+    color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))) * vec3(0.8, 0.95, 1.2), 0.14 * snowStill);
+    color = bellWave(color, uv);
   }
+
+  // ---- Snow: six depths up to uSnowFront ----
+  if (uSnow > 0.0) {
+    color = fallingSnow(color, uv, base, k, depth);
+  }
+  if (uBlizzard > 0.0) color = blizzard(color, uv, base, k, depth);
 
   // ---- Fireflies: two layers, hidden behind nearer objects and kept off the open sky
   // (they'd look like stars there), brighter where the scene is dark ----

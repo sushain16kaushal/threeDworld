@@ -85,5 +85,9 @@
     0.159,
     0.756,
     0.389
-  ]
+  ],
+  "timeStop": 1,
+  "burstDepth": 0.02,
+  "burstRiseSec": 0,
+  "burstLifeSec": 5
 }

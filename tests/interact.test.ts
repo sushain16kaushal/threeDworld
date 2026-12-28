@@ -418,7 +418,10 @@ describe("touch channels", () => {
     for (const { id } of JSON.parse(readFileSync("public/packs/index.json", "utf8")) as { id: string }[]) {
       const c = { ...DEFAULT_CONFIG, ...JSON.parse(readFileSync(`public/packs/${id}/config.json`, "utf8")) };
       expect(parseConfig(c), id).toEqual(c);
-      if (c.fireworks > 0 || c.midnight > 0) expect([c.burstDepth, c.burstRiseSec, c.burstLifeSec], id).toEqual([0.02, 0.7, 2.4]);
+      if (c.fireworks > 0 || c.midnight > 0) expect(c.burstDepth, id).toBe(FIREWORK_DEPTH);
+      // With timeStop, letting go must start time at once: a midnight firework then climbs first (FW_RISE).
+      if (c.timeStop > 0) expect([c.burstRiseSec, c.burstLifeSec >= FW_RISE + FW_LIFE], id).toEqual([0, true]);
+      else if (c.fireworks > 0 || c.midnight > 0) expect([c.burstRiseSec, c.burstLifeSec], id).toEqual([FW_RISE, FW_LIFE]);
       else if (uses(c, "burstKeys")) expect(c.burstRiseSec, id).toBe(0);
       if (c.frost > 0) expect(c.wipeDepth, id).toBe(FROST_DEPTH);
     }

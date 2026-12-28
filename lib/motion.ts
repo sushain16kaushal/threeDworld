@@ -182,6 +182,24 @@ export type WallpaperConfig = {
   wake: number;
   /** A swipe turns a sunset picture into day or night, and it stays. The sun is at flareAt. Needs a background layer. */
   dayNight: number;
+  /** Hold: the frosted window (`frost`) fogs up under the breath, and a finger draws in it. */
+  breath: number;
+  /** Hold: the snow hangs still, and rushes on when the finger lifts. A tap stops it for 3 s. The bell rings from clockArea. */
+  timeStop: number;
+  /** Drag over the sky: northern lights where the finger was. Above `horizon`, and mirrored in auroraArea. */
+  aurora: number;
+  /** The lake that mirrors them, [x0, y0, x1, y1] (0..1, top-left origin). */
+  auroraArea: [number, number, number, number];
+  /** Hold: the lights in powerArea fill up from the bottom, let go: they flare and a volley goes up. With `fireworks`. */
+  countdown: number;
+  /** Drag: a blizzard that dies down to a starry sky (above `horizon`). The more is drawn over, the harder it storms. */
+  blizzard: number;
+  /** Tap on the moon at flareAt: Santa's sleigh flies past it. */
+  sleigh: number;
+  /** Smoke from the chimney at smokeAt. A tap near it: more. Animates constantly. */
+  smoke: number;
+  /** The chimney's top, [x, y] (0..1, top-left origin). */
+  smokeAt: [number, number];
   /** Where the sky ends for dayNight, from the top (0..1). */
   horizon: number;
   /** Depth of the layer a wiping finger lands on. For steam, 1 = in front of everything. */
@@ -298,6 +316,15 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   touchGlow: 0,
   wake: 0,
   dayNight: 0,
+  breath: 0,
+  timeStop: 0,
+  aurora: 0,
+  auroraArea: [0, 0.7, 1, 0.9],
+  countdown: 0,
+  blizzard: 0,
+  sleigh: 0,
+  smoke: 0,
+  smokeAt: [0.5, 0.5],
   horizon: 0.5,
   wipeDepth: 0.65,
   wipeRefreezeSec: 9,

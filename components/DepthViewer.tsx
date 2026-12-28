@@ -13,6 +13,7 @@ import {
   hasTouch,
   touchToImage,
 } from "@/lib/interact";
+import { shaderFor } from "@/lib/shaderVariant";
 import { unlockZoomFactor, type MotionController, type WallpaperConfig } from "@/lib/motion";
 
 /** Served from /public, so the exact file the Android app uses is also what the web runs. */
@@ -277,20 +278,49 @@ export default function DepthViewer({
       uDayNight: { value: 0 },
       uHorizon: { value: 0.5 },
       uTimeOfDay: { value: 0 },
+      uBreath: { value: 0 },
+      uTimeStop: { value: 0 },
+      uAurora: { value: 0 },
+      uCountdown: { value: 0 },
+      uBlizzard: { value: 0 },
+      uSleigh: { value: 0 },
+      uSmoke: { value: 0 },
+      uAuroraArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uSmokeAt: { value: new THREE.Vector2(0.5, 0.5) },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
     let disposed = false;
+    const mesh = new THREE.Mesh(geometry);
+
+    // The shader for the config in `forConfig`, with only its own effects (much quicker to start). It compiles in the background where the browser can (the page
+    // stays smooth); until then the last one keeps drawing.
+    let source: string | null = null;
+    let forConfig: WallpaperConfig | null = null;
+    let wanted = "";
+    const compileFor = (cfg: WallpaperConfig) => {
+      if (!source || forConfig === cfg) return;
+      forConfig = cfg;
+      const fragmentShader = shaderFor(source, cfg);
+      if (fragmentShader === wanted) return;
+      wanted = fragmentShader;
+      const next = new THREE.ShaderMaterial({ vertexShader: VERTEX_SHADER, fragmentShader, uniforms });
+      renderer.compileAsync(new THREE.Mesh(geometry, next), camera, scene).then(() => {
+        if (disposed || wanted !== fragmentShader) return next.dispose(); // another wallpaper by now
+        material?.dispose();
+        material = mesh.material = next;
+        scene.add(mesh);
+      }, () => setFatalError("Could not load the shader."));
+    };
 
     fetch(FRAGMENT_SHADER_URL)
       .then((r) => {
         if (!r.ok) throw new Error(`shader ${r.status}`);
         return r.text();
       })
-      .then((fragmentShader) => {
-        if (disposed) return;
-        material = new THREE.ShaderMaterial({ vertexShader: VERTEX_SHADER, fragmentShader, uniforms });
-        scene.add(new THREE.Mesh(geometry, material));
+      .then((text) => {
+        source = text;
+        if (!disposed) compileFor(configRef.current);
       })
       .catch(() => setFatalError("Could not load the shader."));
 
@@ -311,6 +341,7 @@ export default function DepthViewer({
       if (pausedRef.current) return;
 
       const cfg = configRef.current;
+      compileFor(cfg);
       const live = motion.update(dt, now, cfg);
       const hold = tiltOverrideRef.current;
       const offset = hold ? { x: hold.x, y: hold.y * cfg.vertical } : live;
@@ -424,6 +455,15 @@ export default function DepthViewer({
       uniforms.uDayNight.value = cfg.dayNight * fx;
       uniforms.uHorizon.value = cfg.horizon;
       uniforms.uTimeOfDay.value = touch.timeOfDay;
+      uniforms.uBreath.value = cfg.breath * fx;
+      uniforms.uTimeStop.value = cfg.timeStop * fx;
+      uniforms.uAurora.value = cfg.aurora * fx;
+      uniforms.uCountdown.value = cfg.countdown * fx;
+      uniforms.uBlizzard.value = cfg.blizzard * fx;
+      uniforms.uSleigh.value = cfg.sleigh * fx;
+      uniforms.uSmoke.value = cfg.smoke * fx;
+      uniforms.uAuroraArea.value.set(cfg.auroraArea[0], 1 - cfg.auroraArea[3], cfg.auroraArea[2], 1 - cfg.auroraArea[1]);
+      uniforms.uSmokeAt.value.set(cfg.smokeAt[0], 1 - cfg.smokeAt[1]);
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
       if (cfg.hover > 0) {

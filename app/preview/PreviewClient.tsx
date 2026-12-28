@@ -109,6 +109,15 @@ const toExportJson = (c: WallpaperConfig) =>
       touchGlow: +c.touchGlow.toFixed(2),
       wake: +c.wake.toFixed(2),
       dayNight: +c.dayNight.toFixed(2),
+      breath: +c.breath.toFixed(2),
+      timeStop: +c.timeStop.toFixed(2),
+      aurora: +c.aurora.toFixed(2),
+      countdown: +c.countdown.toFixed(2),
+      blizzard: +c.blizzard.toFixed(2),
+      sleigh: +c.sleigh.toFixed(2),
+      smoke: +c.smoke.toFixed(2),
+      auroraArea: c.auroraArea.map((v) => +v.toFixed(3)),
+      smokeAt: c.smokeAt.map((v) => +v.toFixed(3)),
       horizon: +c.horizon.toFixed(3),
       wipeDepth: +c.wipeDepth.toFixed(2),
       wipeRefreezeSec: +c.wipeRefreezeSec.toFixed(2),
@@ -215,6 +224,13 @@ type EffectKey =
   | "touchGlow"
   | "wake"
   | "dayNight"
+  | "breath"
+  | "timeStop"
+  | "aurora"
+  | "countdown"
+  | "blizzard"
+  | "sleigh"
+  | "smoke"
   | "fireflies"
   | "stars";
 
@@ -242,13 +258,17 @@ const ANIMATED: EffectKey[] = [
   "mist",
   "hover",
   "haze",
+  "smoke",
+  "aurora",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "flareAt";
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "auroraArea" | "flareAt" | "smokeAt";
+/** The places that are a point, not a box. */
+const isPoint = (k: string): k is "flareAt" | "smokeAt" => k === "flareAt" || k === "smokeAt";
 type MapMode = "focus" | "subject" | PlaceKey;
 const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string }> = {
   spinArea: { effect: "spin", button: "Draw disk", hint: "Drag a box around the disk, as if it weren't tilted (then set its angle)." },
@@ -268,6 +288,8 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   carArea: { effect: "hover", button: "Draw car", hint: "Drag a box right around the vehicle." },
   steamArea: { effect: "steam", button: "Draw steam", hint: "Drag a box over the steamed-up glass." },
   hazeArea: { effect: "haze", button: "Draw haze", hint: "Drag a box over where the haze drifts. Near objects stay in front of it." },
+  auroraArea: { effect: "aurora", button: "Draw lake", hint: "Drag a box over the water that mirrors the northern lights, from its far shore down." },
+  smokeAt: { effect: "smoke", button: "Place chimney", hint: "Click the top of the chimney." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -317,6 +339,13 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "touchGlow", label: "Finger light", help: "Touch: a light follows the finger and shines on the surfaces around it" },
   { key: "wake", label: "Water wake", help: "Drag: the water follows the finger and ripples around it" },
   { key: "dayNight", label: "Day and night", help: "Swipe down or left for night, up or right for day. For a sunset with its sun at the flare point. Needs a background layer" },
+  { key: "breath", label: "Breath on glass", help: "Hold: the frosted window fogs up, and a finger draws in it. Needs Frost and Tap delay offset 0" },
+  { key: "timeStop", label: "Stop time", help: "Hold: the snow hangs still; let go: it rushes on and the bell rings (Draw clock). A tap stops it for 3 s. Tap delay offset 0" },
+  { key: "aurora", label: "Northern lights", help: "Drag over the sky: lights where the finger was, mirrored in the lake (Draw lake)" },
+  { key: "countdown", label: "Countdown", help: "Hold: the lights in the power area fill up from the bottom; let go: a volley. Needs Fireworks" },
+  { key: "blizzard", label: "Blizzard", help: "Drag: a storm that dies down to a starry sky. Best with a wipe radius of 0.3" },
+  { key: "sleigh", label: "Sleigh", help: "Tap the moon (Place light): Santa flies past it. Tap delay offset 0" },
+  { key: "smoke", label: "Chimney smoke", help: "Smoke from the chimney (Place chimney), more after a tap on it" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
@@ -1159,23 +1188,23 @@ function CropMap(props: {
     };
   };
   const { mode } = props;
-  const drawsBox = mode === "subject" || mode === "spinArea" || mode === "fallArea" || mode === "glassArea" || mode === "windArea" || mode === "frostArea" || mode === "clockArea" || mode === "mistArea" || mode === "powerArea" || mode === "lanternArea" || mode === "puddleArea" || mode === "carArea";
+  const drawsBox = mode !== "focus" && !isPoint(mode);
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = uvAt(e);
     if (drawsBox) setDrawing({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
-    else if (mode === "flareAt") props.onPlace(mode, [p.x, p.y]);
+    else if (isPoint(mode)) props.onPlace(mode, [p.x, p.y]);
     else props.onFocus(p.x, p.y);
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.buttons) return;
     const p = uvAt(e);
     if (drawsBox) setDrawing((d) => d && { ...d, x1: p.x, y1: p.y });
-    else if (mode === "flareAt") props.onPlace(mode, [p.x, p.y]);
+    else if (isPoint(mode)) props.onPlace(mode, [p.x, p.y]);
     else props.onFocus(p.x, p.y);
   };
   const onUp = () => {
-    if (mode === "flareAt") props.onPlaced();
+    if (isPoint(mode)) props.onPlaced();
     if (!drawing) return;
     const box: [number, number, number, number] = [
       Math.min(drawing.x0, drawing.x1),
@@ -1186,7 +1215,7 @@ function CropMap(props: {
     setDrawing(null);
     if (box[2] - box[0] <= 0.02 || box[3] - box[1] <= 0.02) return;
     if (mode === "subject") props.onSubject(box);
-    else if (mode !== "focus" && mode !== "flareAt") {
+    else if (mode !== "focus" && !isPoint(mode)) {
       props.onPlace(mode, box);
       props.onPlaced();
     }
@@ -1252,7 +1281,7 @@ function CropMap(props: {
         />
         {/* Effect areas (sky blue): the disk as it turns, the waterfall, glass and wind boxes. */}
         {props.places.map(({ key, value, angle }) => {
-          if (key === "flareAt") return null;
+          if (isPoint(key)) return null;
           const [x0, y0, x1, y1] = drawn && mode === key ? [drawn.x, drawn.y, drawn.x + drawn.w, drawn.y + drawn.h] : value;
           const style = { fill: "rgb(56 189 248 / 0.12)", stroke: "rgb(56 189 248)", strokeWidth: 1.5, vectorEffect: "non-scaling-stroke" as const };
           if (key !== "spinArea") return <rect key={key} x={x0} y={y0} width={x1 - x0} height={y1 - y0} {...style} />;
@@ -1264,10 +1293,10 @@ function CropMap(props: {
       <Dot x={centerAt.x} y={centerAt.y} className="bg-white" />
       {props.crop.clamped && <Dot x={focusAt.x} y={focusAt.y} className="bg-amber-300/80" />}
       {props.places
-        .filter((p) => p.key === "flareAt")
-        .map(({ value: [x, y] }) => {
+        .filter((p) => isPoint(p.key))
+        .map(({ key, value: [x, y] }) => {
           const at = pos(x, y);
-          return <Dot key="flareAt" x={at.x} y={at.y} className="bg-sky-300" />;
+          return <Dot key={key} x={at.x} y={at.y} className="bg-sky-300" />;
         })}
     </div>
   );

@@ -16,7 +16,7 @@
  *     packs/<id>/image.webp, depth.png, config.json, and bg.webp / loop.mp4 where index.json
  *       has "bg": true / "loop": true
  *   reference/                 to port from and compare with, not to ship
- *     lib/motion.ts, lib/crop.ts, lib/interact.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
+ *     lib/motion.ts, lib/crop.ts, lib/interact.ts, lib/shaderVariant.ts, components/DepthViewer.tsx, WALLPAPER_PARAMS.md
  *     frames/<id>/rest.webp, left.webp, right.webp, effects.webp
  *     touch/<id>/*.webp        the touch effects, moment by moment. Not made here: kept from run to run
  *
@@ -35,7 +35,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, "android-dev");
 /** The pack files the app uses (thumb.webp is for the web preview only). */
 const PACK_FILES = ["image.webp", "depth.png", "config.json"];
-const REFERENCE = ["lib/motion.ts", "lib/crop.ts", "lib/interact.ts", "components/DepthViewer.tsx", "WALLPAPER_PARAMS.md"];
+const REFERENCE = ["lib/motion.ts", "lib/crop.ts", "lib/interact.ts", "lib/shaderVariant.ts", "components/DepthViewer.tsx", "WALLPAPER_PARAMS.md"];
 const keepFrames = process.argv.includes("--keep-frames");
 const withFrames = !process.argv.includes("--no-frames");
 

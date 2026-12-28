@@ -1,6 +1,6 @@
 # Android handoff package
 
-From the web repo, commit `0b5897c` plus uncommitted changes, 2026-12-28. Don't edit these files here: changes are made in the web repo and
+From the web repo, commit `5e0b59b` plus uncommitted changes, 2026-12-28. Don't edit these files here: changes are made in the web repo and
 exported again (`npm run android:export`).
 
 | Folder / file | What to do with it |
