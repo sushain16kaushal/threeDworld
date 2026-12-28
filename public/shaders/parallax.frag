@@ -1509,10 +1509,12 @@ vec4 nightMoon(vec2 p, vec2 at, out float glow) {
   return vec4(vec3(1.0, 0.97, 0.88) * (1.0 - 0.28 * seas) * (1.0 - 0.12 * r * r), 1.0 - smoothstep(0.94, 1.0, r));
 }
 
+// `sunset` = the finished pixel at time 0, which it sets off from. `color` = the same without the sky that
+// shows through at soft edges: only for the land and the figure, it's near black where there was just sky.
 // `ground` = where the picture was read. `far` = the point on the farthest layer, `at` = the same with the
 // clouds' own movement: the sky is read there, which has no jumps at the figure's edges (they'd show as
 // streaks). `open` = how much of this pixel is sky, or land behind the figure. Needs the background layer.
-vec3 timeOfDay(vec3 color, vec2 ground, vec2 at, vec2 far, float open) {
+vec3 timeOfDay(vec3 sunset, vec3 color, vec2 ground, vec2 at, vec2 far, float open) {
   at = mirrorUv(at);
   float t = uTimeOfDay * uDayNight;
   float start = smoothstep(0.0, 0.06, abs(t)); // nothing jumps as it sets off
@@ -1585,7 +1587,7 @@ vec3 timeOfDay(vec3 color, vec2 ground, vec2 at, vec2 far, float open) {
   vec3 lampColor = mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.9, 0.7), hash(cell + 5.0));
   land += (lampColor * lamp * 0.9 + vec3(0.2, 0.1, 0.05) * night) * city;
 
-  return mix(color, mix(land, air, sky), start);
+  return mix(sunset, mix(land, air, sky), start);
 }
 
 void main() {
@@ -1788,7 +1790,7 @@ void main() {
     if (uTimeOfDay != 0.0) {
       float above = step(1.0 - uHorizon, uvA.y);
       float open = max(max(matte * above, gap), (1.0 - smoothstep(0.04, 0.1, depth)) * (1.0 - above));
-      color = timeOfDay(mix(color, alone, step(0.02, rim)), mix(uvA, behind, step(0.5, gap)), skyAt, far, open);
+      color = timeOfDay(color, mix(color, alone, step(0.02, rim)), mix(uvA, behind, step(0.5, gap)), skyAt, far, open);
     }
     rim = max(rim, gap * step(1.0 - uHorizon, uvA.y));
     depth *= 1.0 - rim; // the effects below see sky there
