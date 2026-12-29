@@ -212,7 +212,7 @@ export type WallpaperConfig = {
   moonGlow: number;
   /** Hold still: the wave around curlAt fills with light; let go: glowing spray flies off its tip at crestAt. */
   waveSurge: number;
-  /** Tap on the water: a glowing dolphin leaps out of it. Needs `horizon`. */
+  /** Tap on the water: a glowing dolphin leaps out of it, somewhere in lakeArea. Needs `horizon`. */
   dolphin: number;
   /** Hold the moon at flareAt: it turns red, and the scene with it; let go: slowly back, over burstLifeSec. */
   bloodMoon: number;

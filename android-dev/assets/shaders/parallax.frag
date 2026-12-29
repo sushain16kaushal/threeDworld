@@ -139,7 +139,7 @@
 //   uMoonGlow   config.json "moonGlow":   a tap on the moon at uFlareAt (uBursts): it flares up, its light runs down
 //               the water, and the wave around uCurlAt lights up from its foot to its tip
 //   uWaveSurge  config.json "waveSurge":  holding (uBursts) fills that wave with light; let go, glowing spray flies off uCrestAt
-//   uDolphin    config.json "dolphin":    a tap on the water (uBursts): a dolphin leaps out of it. Needs uHorizon
+//   uDolphin    config.json "dolphin":    a tap on the water (uBursts): a dolphin leaps out of it, somewhere in uLakeArea. Needs uHorizon
 //   uBloodMoon  config.json "bloodMoon":  holding the moon at uFlareAt (uBursts) turns it, and then the whole scene, red
 //   uStarRain   config.json "starRain":   a swipe over the sky (uBursts, its direction from uWipe): stars fall that way
 //               and light up the water where they land. Needs uHorizon
@@ -1744,10 +1744,10 @@ const float TAPPED = 0.65;
 // A leap: where it leaves the water (UV), half the dolphin's length (UV across), and which way it goes.
 vec4 leapOf(vec4 b) {
   float top = 1.0 - uHorizon;
-  vec2 from = vec2(clamp(b.x, 0.32, 0.86), clamp(b.y, 0.1, top - 0.035));
+  vec2 from = clamp(b.xy, uLakeArea.xy, uLakeArea.zw); // the open water nearest to the tap
   float near = (top - from.y) / top; // bigger closer by
   float seed = fract(b.x * 7.3 + b.y * 3.7);
-  return vec4(from, (0.078 + 0.16 * near) * (0.88 + 0.24 * seed), from.x < 0.56 ? 1.0 : -1.0);
+  return vec4(from, (0.078 + 0.16 * near) * (0.88 + 0.24 * seed), from.x < 0.5 * (uLakeArea.x + uLakeArea.z) ? 1.0 : -1.0);
 }
 float leapTime(float size) {
   return 1.0 + 1.6 * size;
@@ -1794,7 +1794,7 @@ vec3 dolphins(vec3 color, vec2 base, vec2 k, float depth) {
   for (int i = 0; i < 4; i++) {
     vec4 c = uBursts[i];
     float t = c.z - uBurstRiseSec;
-    if (c.w > TAPPED && c.z >= 0.0 && t < 2.2 && seaTouch[i].x + seaTouch[i].y + seaTouch[i].z <= 0.0) {
+    if (c.w > TAPPED && c.z >= 0.0 && t < 2.2 && seaTouch[i].x * uWaveSurge + seaTouch[i].y + seaTouch[i].z <= 0.0) {
       vec4 l = leapOf(c);
       float u = t / leapTime(l.z);
       vec2 d = (mid - l.xy) * vec2(1.0, TALL);

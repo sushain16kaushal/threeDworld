@@ -68,6 +68,12 @@
   "bloodMoon": 1,
   "starRain": 1,
   "horizon": 0.475,
+  "lakeArea": [
+    0.32,
+    0.51,
+    0.86,
+    0.9
+  ],
   "curlAt": [
     0.45,
     0.44

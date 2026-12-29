@@ -106,7 +106,7 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `heartAt` | `[0.5, 0.27]` | 2 × 0 – 1 | Middle of the heart (preview: Place heart) |
 | `villageLights` | `0` | 0 – 1 | **Tap the tree** at `treeAt`: the warm lights go out and come back from the tree, house by house |
 | `treeAt` | `[0.7, 0.65]` | 2 × 0 – 1 | Middle of the lit tree (preview: Place tree) |
-| `lakeArea` | `[0, 0.7, 1, 0.9]` | 4 × 0 – 1 | The lake that mirrors the lanterns and the heart (preview: Draw lake) |
+| `lakeArea` | `[0, 0.7, 1, 0.9]` | 4 × 0 – 1 | The lake that mirrors the lanterns and the heart, or the open water dolphins leap from (preview: Draw lake) |
 | `countdown` | `0` | 0 – 1 | **Hold:** the lights in `powerArea` fill from the bottom up; letting go fires a volley. Needs `fireworks` |
 | `blizzard` | `0` | 0 – 1 | **Swipe:** a snowstorm hides the view and settles into a starry sky. Use a big `wipeRadius` |
 | `sleigh` | `0` | 0 – 1 | **Tap the moon** at `flareAt`: a sleigh flies past it with gold dust |
@@ -115,7 +115,7 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `bioTrail` | `0` | 0 – 1 | **Drag:** the water glows blue where the finger stirs it, and goes out again |
 | `moonGlow` | `0` | 0 – 1 | **Tap the moon** at `flareAt`: it flares, its light runs down the water and up the wave around `curlAt` |
 | `waveSurge` | `0` | 0 – 1 | **Hold still:** the scene dims and the wave around `curlAt` fills with light; letting go throws glowing spray off `crestAt`. A drag doesn't charge it |
-| `dolphin` | `0` | 0 – 1 | **Tap the water:** a glowing dolphin leaps out of it. Taps in a row make a pod. Needs `horizon` |
+| `dolphin` | `0` | 0 – 1 | **Tap the water:** a glowing dolphin leaps out of it. Taps in a row make a pod. It leaps from the point of `lakeArea` nearest to the tap: draw that over open water. Needs `horizon` |
 | `bloodMoon` | `0` | 0 – 1 | **Hold the moon** at `flareAt`: it turns red and the scene with it; letting go, it fades back over `burstLifeSec` |
 | `starRain` | `0` | 0 – 1 | **Swipe over the sky:** stars fall that way and light up the water where they land. Needs `horizon`, and `wipeRefreezeSec` of at least 4 |
 | `curlAt` | `[0.45, 0.44]` | 2 × 0 – 1 | Middle of the hollow under the curling wave (preview: Place hollow) |
@@ -229,7 +229,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 · steam 0.6 |
 | Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 |
 | Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 · steam 0.7 |
-| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 |
+| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 · dolphin 1 |
 | Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 |
 | Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · bioTrail 1 · moonGlow 1 · waveSurge 1 · dolphin 1 · bloodMoon 1 · starRain 1 |
 | Winter Cabin | sheen 0.3 | fog 0.2 · flicker 0.4 · snow 0.7 · smoke 1 · blizzard 1 |

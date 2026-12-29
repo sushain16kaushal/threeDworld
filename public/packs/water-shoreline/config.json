@@ -60,6 +60,14 @@
   "petals": 0,
   "burstDepth": 0.4,
   "burstRiseSec": 0,
+  "dolphin": 1,
+  "horizon": 0.415,
+  "lakeArea": [
+    0.34,
+    0.455,
+    0.66,
+    0.55
+  ],
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

@@ -92,7 +92,7 @@ On the channels above, so the new shader, config and lists are enough.
 | Drag | The water glows blue where the finger stirs it, for about 4 s |
 | Tap the moon | It flares, its light runs down the water, then up the wave from its foot to its tip |
 | Hold still 1.5 s | The scene dims and the wave fills with light. Letting go: glowing spray flies off its tip |
-| Tap the water | A glowing dolphin leaps out of it; taps in a row make a pod |
+| Tap the water (also on `water-shoreline`) | A glowing dolphin leaps out of it; taps in a row make a pod |
 | Hold the moon 1.5 s | It turns red, and the whole scene with it. Letting go: back to blue in about 5 s |
 | Swipe over the sky | Stars fall that way and light up the water where they land |
 
