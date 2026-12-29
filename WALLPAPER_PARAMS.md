@@ -99,7 +99,7 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `touchGlow` | `0` | 0 – 1 | **Touch:** a light follows the finger and shines on the surfaces around it |
 | `wake` | `0` | 0 – 1 | **Drag:** the water follows the finger and ripples around it |
 | `dayNight` | `0` | 0 – 1 | **Swipe:** down or left turns a sunset picture into night, up or right into day. It stays there until the next swipe or another wallpaper. The sun is at `flareAt`. Needs `bg.webp` |
-| `horizon` | `0.5` | 0 – 1 | Where the sky ends for `dayNight` and `blizzard`, from the top |
+| `horizon` | `0.5` | 0 – 1 | Where the sky ends for `dayNight`, `blizzard`, `dolphin` and `starRain`, from the top |
 | `timeStop` | `0` | 0 – 1 | **Hold:** the snow and the second hand stop; letting go, they rush on and the clock in `clockArea` glows. A tap stops them for about 3 s. Needs `snow` |
 | `skyLanterns` | `0` | 0 – 1 | **Tap:** a paper lantern rises from the far shore of `lakeArea` up to the finger; after a whole `starHeart`, a crowd. **Animates constantly** (a few always drift) |
 | `starHeart` | `0` | 0 – 1 | **Hold (1.5 s):** stars join into a heart at `heartAt`; let go and it beats, then the stars fall |
@@ -112,6 +112,14 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `sleigh` | `0` | 0 – 1 | **Tap the moon** at `flareAt`: a sleigh flies past it with gold dust |
 | `smoke` | `0` | 0 – 1 | Smoke from the chimney at `smokeAt`. **Tap it:** a thick puff. **Animates constantly** |
 | `smokeAt` | `[0.5, 0.5]` | 2 × 0 – 1 | The chimney's mouth (preview: Place chimney) |
+| `bioTrail` | `0` | 0 – 1 | **Drag:** the water glows blue where the finger stirs it, and goes out again |
+| `moonGlow` | `0` | 0 – 1 | **Tap the moon** at `flareAt`: it flares, its light runs down the water and up the wave around `curlAt` |
+| `waveSurge` | `0` | 0 – 1 | **Hold still:** the scene dims and the wave around `curlAt` fills with light; letting go throws glowing spray off `crestAt`. A drag doesn't charge it |
+| `dolphin` | `0` | 0 – 1 | **Tap the water:** a glowing dolphin leaps out of it. Taps in a row make a pod. Needs `horizon` |
+| `bloodMoon` | `0` | 0 – 1 | **Hold the moon** at `flareAt`: it turns red and the scene with it; letting go, it fades back over `burstLifeSec` |
+| `starRain` | `0` | 0 – 1 | **Swipe over the sky:** stars fall that way and light up the water where they land. Needs `horizon`, and `wipeRefreezeSec` of at least 4 |
+| `curlAt` | `[0.45, 0.44]` | 2 × 0 – 1 | Middle of the hollow under the curling wave (preview: Place hollow) |
+| `crestAt` | `[0.6, 0.4]` | 2 × 0 – 1 | Tip of the wave's lip (preview: Place tip) |
 | `wipeDepth` | `0.65` | 0 – 1 | Layer a drag lands on. Steam: things more than about 0.15 below it in depth are behind the glass, 1 = steam over everything. Keep the default with `frost` |
 | `wipeRefreezeSec` | `9` | 0.5 – 60 | Seconds until what was wiped is back (or the trail is gone) |
 | `wipeRadius` | `0.075` | 0.01 – 0.3 | Half the stroke's width, as a share of the picture's width |
@@ -223,7 +231,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 · steam 0.7 |
 | Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 · tapRipple 1 |
 | Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 · tapRipple 1 · wake 0.8 |
-| Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · tapRipple 1 · wake 0.8 |
+| Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · bioTrail 1 · moonGlow 1 · waveSurge 1 · dolphin 1 · bloodMoon 1 · starRain 1 |
 | Winter Cabin | sheen 0.3 | fog 0.2 · flicker 0.4 · snow 0.7 · smoke 1 · blizzard 1 |
 | Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 · timeStop 1 |
 | Winter Couple | sheen 0.5 · light 0.6 | fog 0.2 · flicker 0.5 · snow 0.7 · midnight 1 · skyLanterns 1 · starHeart 1 · villageLights 1 |
@@ -259,7 +267,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | water-raindrops | cover | `[0, 0, 1, 1]` |
 | water-shoreline | smart | `[0, 0.747, 0.398, 0.854]` |
 | water-splash | smart | `[0.155, 0.484, 0.85, 0.699]` |
-| water-wave | smart | `[0, 0.098, 0.398, 0.821]` |
+| water-wave | smart | `[0.36, 0.24, 0.88, 0.7]` |
 | winter-clocktower | smart | `[0.256, 0.159, 0.756, 0.389]` |
 | winter-couple | smart | `[0.25, 0.614, 0.648, 0.73]` |
 | winter-santa | cover | `[0, 0.487, 0.761, 0.835]` |
@@ -556,7 +564,7 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.6`** · fog `0.4` · **surf `0.9`** · **sparkle `0.8`** · **stars `0.5`** · **ripple `0.8`** · **dust `0.3`** |
 | Intro | unlockZoom `0.1` |
-| Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0.098, 0.398, 0.821]`** |
+| Framing | **focusX `0.58`** · focusY `0.5` · fit `smart` · **subject `[0.36, 0.24, 0.88, 0.7]`** (the wave's tip and the moon: both are touched) |
 
 ### Winter pack
 

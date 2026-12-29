@@ -290,6 +290,14 @@ export default function DepthViewer({
       uSmoke: { value: 0 },
       uLakeArea: { value: new THREE.Vector4(0, 0, 1, 1) },
       uSmokeAt: { value: new THREE.Vector2(0.5, 0.5) },
+      uBioTrail: { value: 0 },
+      uMoonGlow: { value: 0 },
+      uWaveSurge: { value: 0 },
+      uDolphin: { value: 0 },
+      uBloodMoon: { value: 0 },
+      uStarRain: { value: 0 },
+      uCurlAt: { value: new THREE.Vector2(0.45, 0.56) },
+      uCrestAt: { value: new THREE.Vector2(0.6, 0.6) },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -470,6 +478,14 @@ export default function DepthViewer({
       uniforms.uSmoke.value = cfg.smoke * fx;
       uniforms.uLakeArea.value.set(cfg.lakeArea[0], 1 - cfg.lakeArea[3], cfg.lakeArea[2], 1 - cfg.lakeArea[1]);
       uniforms.uSmokeAt.value.set(cfg.smokeAt[0], 1 - cfg.smokeAt[1]);
+      uniforms.uBioTrail.value = cfg.bioTrail * fx;
+      uniforms.uMoonGlow.value = cfg.moonGlow * fx;
+      uniforms.uWaveSurge.value = cfg.waveSurge * fx;
+      uniforms.uDolphin.value = cfg.dolphin * fx;
+      uniforms.uBloodMoon.value = cfg.bloodMoon * fx;
+      uniforms.uStarRain.value = cfg.starRain * fx;
+      uniforms.uCurlAt.value.set(cfg.curlAt[0], 1 - cfg.curlAt[1]);
+      uniforms.uCrestAt.value.set(cfg.crestAt[0], 1 - cfg.crestAt[1]);
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
       if (cfg.hover > 0) {

@@ -135,6 +135,15 @@
 //   uBlizzard   config.json "blizzard":   a drag (uWipe) whips up a storm that dies down to a starry sky above uHorizon
 //   uSleigh     config.json "sleigh":     a tap on the moon at uFlareAt (uBursts): a sleigh flies past it
 //   uSmoke      config.json "smoke":      smoke from a chimney at uSmokeAt, more of it after a tap there (uBursts)
+//   uBioTrail   config.json "bioTrail":   uWipe as glowing plankton in the water a finger stirs up
+//   uMoonGlow   config.json "moonGlow":   a tap on the moon at uFlareAt (uBursts): it flares up, its light runs down
+//               the water, and the wave around uCurlAt lights up from its foot to its tip
+//   uWaveSurge  config.json "waveSurge":  holding (uBursts) fills that wave with light; let go, glowing spray flies off uCrestAt
+//   uDolphin    config.json "dolphin":    a tap on the water (uBursts): a dolphin leaps out of it. Needs uHorizon
+//   uBloodMoon  config.json "bloodMoon":  holding the moon at uFlareAt (uBursts) turns it, and then the whole scene, red
+//   uStarRain   config.json "starRain":   a swipe over the sky (uBursts, its direction from uWipe): stars fall that way
+//               and light up the water where they land. Needs uHorizon
+//   uCurlAt, uCrestAt   config.json [x, y] in texture UV (x, 1.0 - y): the middle of the wave's hollow, and the tip of its lip
 //   uDayNight   config.json "dayNight":   a swipe turns a sunset picture into day or night. Its sun is at uFlareAt
 //   uHorizon    config.json "horizon":    where the sky ends, from the top (0..1)
 //   uTimeOfDay  -1 = day, 0 = the picture as it is, 1 = night (lib/interact.ts). Never set: 0, no effect
@@ -265,6 +274,14 @@ uniform float uBlizzard;
 uniform float uSleigh;
 uniform float uSmoke;
 uniform vec2 uSmokeAt;
+uniform float uBioTrail;
+uniform float uMoonGlow;
+uniform float uWaveSurge;
+uniform float uDolphin;
+uniform float uBloodMoon;
+uniform float uStarRain;
+uniform vec2 uCurlAt;
+uniform vec2 uCrestAt;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -1339,6 +1356,11 @@ float burstOpen(float depth) {
   return 1.0 - smoothstep(uBurstDepth + 0.04, uBurstDepth + 0.14, depth);
 }
 
+// Whether a touch is on the moon at uFlareAt. Wide: the bursts' layer slides over the moon with the tilt.
+bool onMoon(vec2 at) {
+  return length((at - uFlareAt) * vec2(1.0, TALL)) < 0.15;
+}
+
 // Rings on water and bent light: vec3(shift in UV, how much the water catches the light). `p` = the
 // point on the bursts' layer.
 vec3 burstShift(vec2 p, float depth) {
@@ -1349,6 +1371,7 @@ vec3 burstShift(vec2 p, float depth) {
     vec4 b = uBursts[i];
     float t = burstTime(b);
     if (b.w <= 0.0 || t <= 0.0 || t >= 1.0) continue;
+    if (uMoonGlow > 0.0 && onMoon(b.xy)) continue; // that tap wasn't on the water
     vec2 d = (p - b.xy) * vec2(1.0, TALL);
     if (wet > 0.0) {
       vec2 e = d * vec2(1.0, 1.0 / mix(1.0, 0.3, uTapRippleFlat));
@@ -1521,6 +1544,379 @@ vec3 touchLight(vec3 color, vec2 uv, vec2 p) {
   float facing = clamp(dot(clamp(slope, -LIGHT_MAX_SLOPE, LIGHT_MAX_SLOPE), d / max(length(d), 0.02)) * 0.22, -0.6, 1.0);
   vec3 tint = vec3(1.0, 0.82, 0.55);
   return color + (color * 1.5 + 0.05) * tint * fall * (1.0 + facing) + tint * exp(-dot(d, d) * 500.0) * fall * 0.35;
+}
+
+// ---- Glowing sea (uBioTrail, uMoonGlow, uWaveSurge) ----
+const vec3 SEA_GLOW = vec3(0.08, 0.72, 1.0);
+
+// Plankton that lights up where a finger stirred the water. `m` = the point on the wiped layer.
+vec3 planktonTrail(vec3 color, vec2 m, float depth, float water) {
+  vec2 q = vec2(m.x, m.y * TALL);
+  // Slow swirls bend its edge as it fades.
+  vec2 swirl = vec2(noise(q * 9.0 + uTime * 0.5), noise(q * 9.0 + 40.0 - uTime * 0.4)) - 0.5;
+  float w = texture2D(uWipe, m + swirl * vec2(0.022, 0.022 / TALL)).r;
+  if (w <= 0.0) return vec3(0.0);
+  float wet = smoothstep(0.03, 0.1, depth) * mix(0.75, 1.0, water);
+  // Fine threads drawn out along the water, on a soft glow; the water's own waves show through.
+  vec2 flow = q + swirl * 0.09;
+  float threads = 0.6 * noise(flow * vec2(13.0, 75.0) + vec2(uTime * 0.5, 0.0)) + 0.4 * noise(flow * vec2(31.0, 160.0) - vec2(uTime * 0.7, 0.0));
+  float soft = w * w * (3.0 - 2.0 * w);
+  float glow = soft * (0.5 + 1.3 * smoothstep(0.35, 0.75, threads)) * (0.65 + 0.9 * dot(color, vec3(0.299, 0.587, 0.114)));
+  // Single glints, each blinking by itself.
+  vec2 g = q * 60.0 + swirl * 3.0;
+  vec2 cell = floor(g);
+  float h = hash(cell + 5.0);
+  vec2 f = fract(g) - 0.2 - 0.6 * vec2(hash(cell + 11.0), hash(cell + 19.0));
+  float speck = step(0.6, h) * exp(-dot(f, f) * 110.0) * pow(0.5 + 0.5 * sin(uTime * (2.0 + 5.0 * h) + h * 90.0), 2.0);
+  // Takes the red out of what's there, so it's blue on the moon's path too.
+  vec3 lit = vec3(0.03, 0.62, 1.0) * glow + vec3(0.25, 0.4, 0.3) * glow * smoothstep(0.55, 0.85, threads)
+           - color * vec3(0.75, 0.2, 0.0) * soft + vec3(0.6, 0.97, 1.0) * speck * w * 1.8;
+  // Brightest right behind the finger.
+  return (lit + vec3(0.12, 0.35, 0.35) * smoothstep(0.88, 1.0, w) * (0.4 + threads)) * wet;
+}
+
+// Where `uv` is along the wave, going round its hollow: 0 = the foot, 1 = the tip of the lip.
+float alongWave(vec2 uv) {
+  vec2 d = (uv - uCurlAt) * vec2(1.0, TALL);
+  float a = atan(d.y, d.x);
+  if (a < 0.0) a += 6.28318;
+  return (5.1 - a) / 4.9;
+}
+// Light in the wave up to `front` of its length, `amount` strong, with a bright edge `edge` strong.
+// a = how much of the light is here, 0..1, for dimming the rest.
+vec4 waveLight(vec3 color, vec2 uv, float depth, float water, float front, float amount, float edge) {
+  float p = alongWave(uv);
+  vec2 d = (uv - uCurlAt) * vec2(1.0, TALL);
+  float body = smoothstep(0.03, 0.12, depth) * smoothstep(-0.1, 0.06, p) * (1.0 - smoothstep(0.42, 0.72, length(d)));
+  float x = p - front + 0.12 * (noise(vec2(length(d) * 22.0, p * 5.0)) - 0.5); // an uneven front
+  float lit = (1.0 - smoothstep(-0.1, 0.0, x)) * amount;
+  float rim = exp(-x * x * 260.0) * edge;
+  // Streaks of light running with the water, along the wave.
+  float flow = noise(vec2(length(d) * 38.0, p * 9.0 - uTime * 2.2));
+  float glow = lit * (0.55 + 0.9 * flow) + rim;
+  // Foam that's white already takes less.
+  float room = 1.0 - 0.7 * smoothstep(0.5, 1.0, dot(color, vec3(0.299, 0.587, 0.114)));
+  return vec4((color * 1.1 + SEA_GLOW * (0.07 + 0.3 * water)) * glow * room, 1.0 - smoothstep(-0.1, 0.0, x)) * body;
+}
+
+// How much of a full hold a burst is, 0..1: while it's held, and after. A tap is 0.
+float surgePower(vec4 b) {
+  float held = b.z < 0.0 ? (-b.z - 0.05) / 0.95 : (b.w - 0.7) / 1.3;
+  return smoothstep(0.25, 1.0, held);
+}
+
+// Which way the swipe that ended at `at` went. The wiped trail is fresher the nearer it is to its end, so the
+// freshest spot on a circle around that is where the finger came from. A tap has no trail: down to the left.
+vec2 swipeWay(vec2 at) {
+  vec2 sum = vec2(0.0);
+  for (int i = 0; i < 12; i++) {
+    float turn = float(i) * 0.5236;
+    vec2 o = vec2(cos(turn), sin(turn));
+    float w = texture2D(uWipe, at + o * 0.12 * vec2(1.0, 1.0 / TALL)).r;
+    sum -= o * exp(20.0 * (w - 1.0)) * step(0.02, w);
+  }
+  float size = length(sum);
+  vec2 way = size > 0.0 ? sum / size : vec2(-0.6, -0.8);
+  return normalize(vec2(way.x, min(way.y, -1.1))); // they fall, whichever way it went
+}
+// What each burst is, worked out once for all the effects here: x = how much of a full hold, y = 1 on the moon,
+// z = 1 on the open sky, w = the depth where a dolphin would leap for it.
+vec4 leapOf(vec4 b);
+vec4 seaTouch[4];
+vec4 starSwipe = vec4(0.0); // the last touch on the sky that wasn't a hold
+vec2 starWay = vec2(0.0);
+void sortTouches() {
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float d = texture2D(uDepth, b.xy).r;
+    seaTouch[i] = vec4(b.w > 0.0 ? surgePower(b) : 0.0, onMoon(b.xy) ? 1.0 : 0.0, step(1.0 - uHorizon, b.y) * step(d, 0.06), texture2D(uDepth, leapOf(b).xy).r);
+    if (b.w > 0.0 && b.z >= 0.0 && seaTouch[i].x + seaTouch[i].y <= 0.0 && seaTouch[i].z > 0.5 && (starSwipe.w <= 0.0 || b.z < starSwipe.z)) starSwipe = b;
+  }
+  if (uStarRain > 0.0) starWay = swipeWay(starSwipe.xy);
+}
+
+// Spray thrown off the lip, `a` seconds after letting go. `p` = the point on the lip's layer.
+vec3 waveSpray(vec2 p, float a, float power, float seed) {
+  vec2 d = (p - uCrestAt) * vec2(1.0, TALL);
+  if (abs(d.x) > 0.75 || abs(d.y) > 0.75) return vec3(0.0);
+  vec3 sum = vec3(0.0);
+  float fade = smoothstep(0.0, 0.06, a) * (1.0 - smoothstep(1.3, 2.3, a));
+  for (int i = 0; i < 36; i++) {
+    float fi = float(i);
+    float h = hash(vec2(fi + 2.0, seed));
+    float h2 = hash(vec2(seed, fi + 13.0));
+    float h3 = hash(vec2(fi * 1.7 + 29.0, seed + 5.0));
+    float back = h * h; // most from the tip, some from the ridge behind it
+    float t = max(a - 0.3 * back, 0.0);
+    vec2 from = vec2(-0.36 * back - 0.02 * h2, 0.42 * back - 0.2 * back * back);
+    float aim = 0.15 + 1.5 * h2; // from nearly flat to straight up
+    vec2 v = vec2(cos(aim), sin(aim)) * (0.22 + 0.6 * h3) * (0.55 + 0.45 * power);
+    float slow = (1.0 - exp(-1.9 * t)) / 1.9;
+    vec2 at = from + v * slow - vec2(0.0, 0.2 * t * t);
+    vec2 f = d - at;
+    vec2 dir = normalize(v * exp(-1.9 * t) - vec2(0.0, 0.4 * t + 0.001));
+    float along = dot(f, dir);
+    float r2 = (along * along * 0.3 + pow(dot(f, vec2(-dir.y, dir.x)), 2.0)) / (0.18 + 1.1 * h * h3); // stretched as it flies
+    float blink = 0.75 + 0.25 * sin(a * (14.0 + 12.0 * h) + h * 40.0);
+    sum += (mix(SEA_GLOW, vec3(0.75, 0.97, 1.0), exp(-r2 * 24000.0)) * (exp(-r2 * 24000.0) * 1.7 + exp(-r2 * 1900.0) * 0.32)) * blink * smoothstep(0.0, 0.03, t);
+  }
+  // Fine mist blown off with it.
+  vec2 c = d - vec2(0.2, 0.1) * (1.0 - exp(-1.6 * a)) + vec2(0.0, 0.05 * a * a);
+  float wide = 0.05 + 0.16 * a;
+  float puff = exp(-dot(c, c) / (wide * wide)) * exp(-a * 1.7);
+  sum += SEA_GLOW * puff * (0.25 + 0.9 * noise(d * 17.0 - vec2(a * 3.0, 0.0)) * noise(d * 41.0 - vec2(a * 4.0, a))) * 1.1;
+  return sum * fade * power;
+}
+
+// Holding and letting go. `p` = the point on the lip's layer. Only the strongest touch counts: a loop over
+// all four around the light and the spray made the shader five times slower to compile.
+vec3 waveSurge(vec3 color, vec2 uv, vec2 p, float depth, float water) {
+  vec4 b = vec4(0.0);
+  float best = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 c = uBursts[i];
+    float now = seaTouch[i].x * (1.0 - seaTouch[i].y * step(0.001, uBloodMoon)) * exp(-1.2 * max(c.z - uBurstRiseSec, 0.0));
+    if (now > best) {
+      best = now;
+      b = c;
+    }
+  }
+  if (best <= 0.0) return vec3(0.0);
+  float power = surgePower(b);
+  float held = step(b.z, 0.0);
+  float a = max(b.z - uBurstRiseSec, 0.0); // since letting go
+  float end = 1.0 - smoothstep(2.2, 3.0, a);
+  // Held: it fills from the foot, trembling. Let go: what's in it shoots up into the tip.
+  float front = mix(1.1 * power, 1.25, smoothstep(0.0, 0.22, a));
+  float amount = power * (0.8 + 0.6 * smoothstep(0.0, 0.15, a)) * exp(-1.9 * a) * (1.0 + 0.12 * power * held * sin(uTime * 23.0));
+  vec4 fill = waveLight(color, uv, depth, water, front, amount, 0.7 * power * exp(-4.0 * a)) * end;
+  // The rest of the scene goes dark meanwhile: the wave draws its light in.
+  vec3 sum = fill.rgb - color * 0.55 * power * (1.0 - fill.a) * exp(-3.0 * a) * end;
+  if (a > 0.0) {
+    vec2 tip = (p - uCrestAt) * vec2(1.0, TALL);
+    sum += SEA_GLOW * exp(-dot(tip, tip) * 45.0) * smoothstep(0.05, 0.2, a) * exp(-5.0 * a) * power * 1.6;
+    sum += waveSpray(p, a - 0.1, power, fract(b.x * 7.3 + b.y * 3.7) * 10.0) * end * (1.0 - smoothstep(0.5, 0.7, depth));
+  }
+  return sum;
+}
+
+// A tap on the moon. `p` = the point on the farthest layer, where the moon is.
+vec3 moonFlare(vec3 color, vec2 uv, vec2 p, float depth, float water, float luma) {
+  vec4 tap = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    if (b.w > 0.0 && b.z >= 0.0 && seaTouch[i].y > 0.5 && seaTouch[i].x * uBloodMoon <= 0.0 && (tap.w <= 0.0 || b.z < tap.z)) tap = b;
+  }
+  float a = tap.z - uBurstRiseSec;
+  if (tap.w <= 0.0 || a <= 0.0) return vec3(0.0);
+  float end = 1.0 - smoothstep(2.1, 3.0, a);
+  float flare = smoothstep(0.0, 0.22, a) * (0.45 + 0.55 * exp(-2.2 * max(a - 0.22, 0.0))) * end;
+  vec2 d = (p - uFlareAt) * vec2(1.0, TALL);
+  float r = length(d);
+  float sky = 1.0 - smoothstep(0.02, 0.1, depth);
+  const vec3 MOON = vec3(0.78, 0.84, 1.0);
+  // The moon, its halo, and a ring of light running outwards.
+  float ring = r - 0.07 - 0.55 * a;
+  vec3 sum = (color * 0.55 * (1.0 - smoothstep(0.066, 0.076, r))
+           + MOON * (0.55 * exp(-max(r - 0.068, 0.0) * 17.0) * smoothstep(0.05, 0.075, r) + 0.12 * exp(-r * 4.0))) * flare * sky;
+  sum += MOON * exp(-ring * ring * 900.0) * 0.16 * exp(-2.2 * a) * sky;
+
+  // Its path on the water: lit from the horizon down towards the viewer.
+  float down = (uFlareAt.y - uv.y) * TALL;
+  float reach = 1.0 - smoothstep(-0.12, 0.0, down - 0.1 - 1.1 * max(a - 0.12, 0.0));
+  float across = (uv.x - uFlareAt.x) / (0.07 + 0.16 * max(down, 0.0));
+  float glitter = smoothstep(0.42, 0.78, noise(vec2(uv.x * 42.0, uv.y * 260.0 / (0.5 + 2.0 * max(down, 0.0))) + vec2(uTime * 0.8, uTime * 2.4)));
+  float path = exp(-across * across) * reach * step(0.0, down) * smoothstep(0.015, 0.05, depth) * flare;
+  sum += (color * (0.5 + 1.3 * smoothstep(0.25, 0.7, luma)) + MOON * glitter * 0.6 * (1.0 - smoothstep(0.2, 0.6, down))) * path;
+
+  // Then the wave takes it up, from its foot to its tip.
+  float up = max(a - 0.3, 0.0);
+  vec4 climb = waveLight(color, uv, depth, water, -0.15 + 1.3 * smoothstep(0.0, 1.1, up), 0.75 * smoothstep(0.0, 0.3, up) * exp(-0.55 * up), 0.55 * (1.0 - smoothstep(1.0, 1.3, up)) * smoothstep(0.0, 0.2, up)) * end;
+  // What it hasn't reached yet is darker, so the light is seen climbing.
+  float shade = 0.4 * smoothstep(0.0, 0.3, a) * (1.0 - smoothstep(0.9, 1.5, a)) * smoothstep(0.05, 0.15, depth) * (1.0 - climb.a) * (1.0 - min(path, 1.0));
+  return sum + climb.rgb - color * shade;
+}
+
+// ---- Dolphin (uDolphin) ----
+// Must match SWIPED in lib/interact.ts: a smaller burst is the end of a swipe, not a tap.
+const float TAPPED = 0.65;
+
+// A leap: where it leaves the water (UV), half the dolphin's length (UV across), and which way it goes.
+vec4 leapOf(vec4 b) {
+  float top = 1.0 - uHorizon;
+  vec2 from = vec2(clamp(b.x, 0.32, 0.86), clamp(b.y, 0.1, top - 0.035));
+  float near = (top - from.y) / top; // bigger closer by
+  float seed = fract(b.x * 7.3 + b.y * 3.7);
+  return vec4(from, (0.078 + 0.16 * near) * (0.88 + 0.24 * seed), from.x < 0.56 ? 1.0 : -1.0);
+}
+float leapTime(float size) {
+  return 1.0 + 1.6 * size;
+}
+// How far and how high it leaps, from its middle under water to its middle under water.
+vec2 leapSpan(float size) {
+  return vec2(0.1 + 1.7 * size, 0.11 + 1.9 * size);
+}
+// Its middle, from where it left the water (v scaled by TALL).
+vec2 leapAt(vec4 leap, float u) {
+  vec2 span = leapSpan(leap.z);
+  return vec2(leap.w * span.x * u, span.y * 4.0 * u * (1.0 - u) - 0.8 * leap.z);
+}
+
+// How deep `q` is inside a dolphin, about, below 0 = outside. It faces +x, from its beak at 0.9 to its tail
+// at -1.1, bent along its leap.
+float dolphinShape(vec2 q, float kick) {
+  float x = q.x;
+  float h = q.y + 0.24 * x * x - kick * min(x + 0.2, 0.0);
+  // Body: a slim tail stalk, a full chest, a round forehead, then the beak.
+  float girth = 0.034 + 0.165 * smoothstep(-0.95, 0.12, x) * (1.0 - smoothstep(0.38, 0.86, x)) + 0.014 * smoothstep(0.5, 0.7, x);
+  float beak = 0.03 * smoothstep(0.55, 0.8, x);
+  float inside = min(girth - abs(h + beak), min(0.9 - x, x + 0.95));
+  // Back fin, swept back.
+  float u = (h - girth + 0.02) / 0.19;
+  float fin = min(min(0.1 - 0.38 * u * u - x, x + 0.2 + 0.1 * u), min(u + 0.1, 1.0 - u) * 0.19);
+  // Flipper.
+  float w = (-h - girth + 0.04) / 0.26;
+  float flipper = min(min(0.44 - 0.42 * w - x, x - 0.24 + 0.24 * w), min(w + 0.1, 1.0 - w) * 0.26);
+  // Tail flukes.
+  float v = abs(h) / 0.25;
+  float fluke = min(min(-0.8 - 0.3 * v * v - x, x + 0.95 + 0.2 * v), (1.0 - v) * 0.25);
+  // (outside, only the body counts: the fins' own edges run on past their tips)
+  float fins = max(fin, max(flipper, fluke));
+  return fins > -0.012 ? max(inside, fins) : inside;
+}
+
+vec3 dolphins(vec3 color, vec2 base, vec2 k, float depth) {
+  // Taps in a row make a pod: each pixel draws the one it's nearest to.
+  vec4 b = vec4(0.0);
+  float best = 3.2;
+  float layer = 0.0;
+  vec2 mid = base + k * (uBurstDepth - uFocusDepth);
+  for (int i = 0; i < 4; i++) {
+    vec4 c = uBursts[i];
+    float t = c.z - uBurstRiseSec;
+    if (c.w > TAPPED && c.z >= 0.0 && t < 2.2 && seaTouch[i].x + seaTouch[i].y + seaTouch[i].z <= 0.0) {
+      vec4 l = leapOf(c);
+      float u = t / leapTime(l.z);
+      vec2 d = (mid - l.xy) * vec2(1.0, TALL);
+      vec2 foot = vec2(u < 0.5 ? 0.12 : 0.88, 0.0) * leapSpan(l.z) * l.w;
+      float far = min(u < 1.0 ? length(d - leapAt(l, u)) : 9.0, length(d - foot)) / l.z;
+      if (far < best) {
+        best = far;
+        b = c;
+        layer = max(seaTouch[i].w, 0.04);
+      }
+    }
+  }
+  if (b.w <= 0.0) return color;
+
+  vec4 leap = leapOf(b);
+  float size = leap.z;
+  float a = b.z - uBurstRiseSec;
+  float u = a / leapTime(size);
+  float open = (1.0 - smoothstep(layer + 0.12, layer + 0.2, depth)) * uDolphin; // nearer water hides it
+  vec2 d = (base + k * (layer - uFocusDepth) - leap.xy) * vec2(1.0, TALL);
+  vec2 span = leapSpan(size);
+
+  // The dolphin, above the water line only.
+  vec2 rel = d - leapAt(leap, min(u, 1.0));
+  rel.x *= leap.w;
+  vec2 q = rotate(rel, -atan(span.y * 4.0 * (1.0 - 2.0 * u), span.x) * 0.85) / size;
+  float inside = dolphinShape(q, 0.2 * sin(a * 9.0));
+  float line = 0.02 * size * sin(d.x * 70.0 / (1.0 + size) + uTime * 5.0);
+  float air = smoothstep(-0.006, 0.012, d.y - line) * step(u, 1.0);
+  float body = smoothstep(-0.012, 0.016, inside) * air * open;
+  // Dark and wet against the sky, the moon on its back, the sea's glow on its belly and its edge.
+  float back = q.y + 0.24 * q.x * q.x;
+  float edge = 1.0 - smoothstep(0.0, 0.055, inside);
+  float shine = noise(q * vec2(7.0, 26.0) + 3.0);
+  vec3 skin = mix(vec3(0.1, 0.5, 0.68), vec3(0.03, 0.11, 0.26), smoothstep(-0.14, 0.07, back));
+  skin += SEA_GLOW * (0.75 * edge + 0.3 * (1.0 - smoothstep(-0.17, -0.05, back)) + 0.35 * smoothstep(0.55, 0.85, shine));
+  skin += vec3(0.75, 0.82, 1.0) * edge * smoothstep(0.02, 0.16, back) * 0.7;
+  vec2 eye = q - vec2(0.62, -0.115);
+  skin *= 1.0 - 0.9 * exp(-dot(eye, eye) * 2600.0);
+  color = mix(color, skin, body);
+  color += SEA_GLOW * exp(min(inside, 0.0) * 13.0) * (1.0 - smoothstep(-0.02, 0.01, inside)) * 0.38 * air * open;
+
+  // Spray where it breaks the water, going up and going down. No rings.
+  float up = step(u, 0.5);
+  float since = up > 0.5 ? a - 0.06 : a - 0.86 * leapTime(size);
+  if (since > 0.0) {
+    vec2 s = (d - vec2(leap.w * span.x * mix(0.88, 0.12, up), 0.0)) / size;
+    float fade = 1.0 - smoothstep(0.45, 0.85, since);
+    vec3 spray = vec3(0.0);
+    for (int i = 0; i < 14; i++) {
+      float fi = float(i);
+      float h = hash(vec2(fi + 4.0, b.x * 9.0 + up));
+      float h2 = hash(vec2(b.y * 9.0 + up, fi + 8.0));
+      vec2 v = vec2((h - 0.5) * 3.2, 1.6 + 3.0 * h2);
+      vec2 f = s - v * since + vec2(0.0, 4.6 * since * since);
+      float r2 = dot(f, f) / (0.35 + h * h2 * 2.0);
+      spray += vec3(0.7, 0.96, 1.0) * exp(-r2 * 420.0) * 1.3 + SEA_GLOW * exp(-r2 * 45.0) * 0.3;
+    }
+    // A burst of glowing foam, soft and low.
+    vec2 m = vec2(s.x / (0.5 + 0.9 * since), (s.y - 0.1) / (0.2 + 0.5 * since * (1.0 - since)));
+    spray += (SEA_GLOW + 0.25) * exp(-dot(m, m) * 1.6) * (0.3 + 0.9 * noise(s * vec2(6.0, 11.0) - vec2(0.0, since * 7.0))) * exp(-since * 2.2);
+    color += spray * fade * smoothstep(0.0, 0.05, since) * smoothstep(-0.35, 0.0, s.y) * open;
+  }
+  return color;
+}
+
+// ---- Rain of stars (uStarRain) ----
+vec3 starRain(vec3 color, vec2 base, vec2 k, float depth) {
+  vec4 b = starSwipe;
+  float a = b.z - uBurstRiseSec;
+  if (b.w <= 0.0 || a > 3.2) return vec3(0.0);
+  vec2 way = starWay;
+  float seed = fract(b.x * 7.3 + b.y * 3.7) * 10.0;
+  vec2 p = (base - k * (uFocusDepth - 0.06)) * vec2(1.0, TALL);
+  float open = 1.0 - smoothstep(0.17, 0.25, depth); // behind the wave
+  float wet = smoothstep(0.03, 0.06, depth);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 20; i++) {
+    float fi = float(i);
+    float h = hash(vec2(fi + 1.0, seed));
+    float h2 = hash(vec2(seed + 3.0, fi + 6.0));
+    // Where and when it lands on the open sea.
+    vec2 land = vec2(0.3 + 0.62 * fract(h + fi * 0.382), (1.0 - uHorizon - 0.008 - 0.09 * h2 * h2) * TALL);
+    float left = 0.4 + 0.08 * fi + 0.16 * h - a;
+    vec2 d = p - land;
+    if (left > 0.0) {
+      vec2 r = d + way * 1.1 * left;
+      float behind = -dot(r, way);
+      float across = dot(r, vec2(-way.y, way.x));
+      float tail = step(0.0, behind) * exp(-behind * (5.0 + 6.0 * h)) * (exp(-across * across * 110000.0) + 0.3 * exp(-across * across * 9000.0));
+      sum += (vec3(0.75, 0.88, 1.0) * tail + vec3(1.0) * exp(-dot(r, r) * 22000.0) + vec3(0.3, 0.55, 1.0) * exp(-dot(r, r) * 1400.0) * 0.6) * (0.6 + 0.6 * h2);
+    } else {
+      // The water lights up there: flat and wide, brightest on its crests.
+      vec2 e = d * vec2(1.0, 4.5) / (0.6 + 0.9 * (1.0 - exp(3.0 * left)));
+      float r2 = dot(e, e);
+      float lit = exp(2.6 * left);
+      sum += ((SEA_GLOW + color * 2.0) * exp(-r2 * 260.0) * wet + vec3(0.8, 0.97, 1.0) * exp(-r2 * 5000.0) * lit) * lit;
+    }
+  }
+  return sum * open;
+}
+
+// ---- Blood moon (uBloodMoon) ----
+// Holding the moon turns it red, then the scene around it, further the longer it's held.
+vec3 bloodMoon(vec3 color, vec2 p, float depth) {
+  float level = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    level = max(level, seaTouch[i].x * seaTouch[i].y * (1.0 - smoothstep(0.12, 1.0, burstTime(b))));
+  }
+  level *= uBloodMoon;
+  if (level <= 0.0) return color;
+  float r = length((p - uFlareAt) * vec2(1.0, TALL));
+  float here = smoothstep(0.0, 0.4, level * 1.9 - r * 1.05);
+  // Cyan light becomes molten gold, blue shadows dark red.
+  float cold = max(color.g, color.b);
+  vec3 red = vec3(mix(color.r, cold, 0.85), 0.42 * color.g * color.g + 0.06 * color.r, 0.12 * color.b + 0.05 * color.r);
+  float sky = 1.0 - smoothstep(0.02, 0.1, depth);
+  float disc = (1.0 - smoothstep(0.066, 0.076, r)) * sky;
+  red = mix(red, color * vec3(0.95, 0.2, 0.1), disc);
+  color = mix(color, red, here);
+  return color + vec3(0.9, 0.1, 0.03) * (0.5 * exp(-max(r - 0.07, 0.0) * 15.0) * (1.0 - disc) + 0.1 * exp(-r * 3.0)) * sky * level;
 }
 
 // ---- Clock (uClock) ----
@@ -2406,6 +2802,19 @@ void main() {
     color = touchLight(color, uv, base + k * (uTouchDepth - uFocusDepth));
   }
 
+  if (bursts * (uMoonGlow + uWaveSurge + uDolphin + uBloodMoon + uStarRain) > 0.0) sortTouches();
+
+  // ---- Glowing sea: a stirred up trail, the moon's light, a surge in the wave ----
+  if (uBioTrail + uMoonGlow + uWaveSurge + uStarRain > 0.0) {
+    vec3 sea = vec3(0.0);
+    if (uBioTrail > 0.0) sea += planktonTrail(color, base + k * (uWipeDepth - uFocusDepth), depth, water) * uBioTrail;
+    if (bursts * uMoonGlow > 0.0) sea += moonFlare(color, uv, base - k * uFocusDepth, depth, water, luma) * uMoonGlow;
+    if (bursts * uWaveSurge > 0.0) sea += waveSurge(color, uv, base + k * (0.2 - uFocusDepth), depth, water) * uWaveSurge;
+    if (bursts * uStarRain > 0.0) sea += starRain(color, base, k, depth) * uStarRain;
+    color += sea;
+  }
+  if (bursts * uDolphin > 0.0) color = dolphins(color, base, k, depth);
+
   // ---- Flicker: neon signs now and then glitch, warm lamps flicker like flames ----
   if (uFlicker > 0.0) {
     // Not in the sky (depth ~0): a moon or the sun is warm and bright too, but doesn't flicker.
@@ -2611,6 +3020,9 @@ void main() {
     vec3 around = texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb;
     color += (around * 0.8 + vec3(0.12, 0.1, 0.08)) * specks * uDust * 0.5 * ambient;
   }
+
+  // ---- Blood moon: over everything that glows ----
+  if (bursts * uBloodMoon > 0.0) color = bloodMoon(color, base - k * uFocusDepth, depth);
 
   // ---- Lens flare ----
   if (uFlare > 0.0) {

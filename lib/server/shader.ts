@@ -37,7 +37,7 @@ export const UNIFORMS = {
   /** [x0, y0, x1, y1] to vec4(centre x, 1 - centre y, half width, half height) */
   areaCenter: ["spinArea", "clockArea", "lanternArea", "carArea"],
   /** [x, y] to vec2(x, 1 - y) */
-  points: ["flareAt", "smokeAt", "heartAt", "treeAt"],
+  points: ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt"],
   /** Degrees clockwise on screen to radians: -angle * PI / 180 */
   anglesDeg: ["spinAngle"],
 } satisfies Record<string, ConfigKey[]>;

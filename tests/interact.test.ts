@@ -5,7 +5,7 @@ import {
   LANTERN_CATCH, LANTERN_OUT, MAX_RINGS, PUDDLE_NEAR, RING_LIFE,
   CHARGE_MS, DRONE_DEPTH, DRONE_IN, DRONE_OUT, DRONE_STAY, FIREWORK_DEPTH, FROST_DEPTH, FW_LIFE, FW_RISE, HOLD_MS,
   MIST_DEPTH, OUTAGE_SECONDS, OVERCHARGE_MS, REFREEZE_SECONDS, TouchEffects, WIPE_H, WIPE_W,
-  DAY_SWIPE, INTERACTIVE, clockHands, fireworksNow, hasTouch, touchToImage, uses,
+  DAY_SWIPE, INTERACTIVE, SWIPED, clockHands, fireworksNow, hasTouch, touchToImage, uses,
 } from "@/lib/interact";
 import { parseConfig } from "@/lib/server/validate";
 import { cropWindow } from "@/lib/crop";
@@ -350,7 +350,8 @@ describe("touch channels", () => {
     expect(t.bursts[0]).toMatchObject({ x: 0.4, y: 0.6, age: FW_RISE });
     expect(t.bursts[0].size).toBeGreaterThan(0);
     t.update(0.1, 200);
-    expect(Math.max(...t.wipe)).toBe(0);
+    // (starRain is in two lists: it reads the swipe off the mask)
+    expect(Math.max(...t.wipe) > 0).toBe(uses(c, "wipeKeys"));
     expect(t.pointer.presence).toBe(0);
   });
 
@@ -379,7 +380,7 @@ describe("touch channels", () => {
     expect(at(t, 0.57, 0.5)).toBe(0); // inside the default radius, outside this one
     for (let i = 0; i < 21; i++) t.update(0.1, 0);
     expect(Math.max(...t.wipe)).toBe(0);
-    expect(t.bursts.every((b) => b.size === 0)).toBe(true);
+    expect(t.bursts.some((b) => b.size > 0)).toBe(uses(c, "burstKeys"));
   });
 
   it.each(INTERACTIVE.touchKeys)("the finger is followed for %s", (key) => {
@@ -477,5 +478,49 @@ describe("time of day", () => {
     t.move({ x: 0.5, y: 2 }, p, DEFAULT_CONFIG);
     settle(t);
     expect(t.timeOfDay).toBe(0);
+  });
+});
+
+describe("waveSurge: only a still finger charges", () => {
+  const at = () => ({ x: 0.5, y: 0.5 });
+  const run = (config: typeof DEFAULT_CONFIG, x: (ms: number) => number, ms = 1500) => {
+    const t = new TouchEffects();
+    t.down({ x: x(0), y: 1 }, at, config, 0);
+    for (let now = 16; now <= ms; now += 16) {
+      t.move({ x: x(now), y: 1 }, at, config);
+      t.update(0.016, now);
+    }
+    t.up(ms);
+    return t.bursts[0].size;
+  };
+  const surge = { ...DEFAULT_CONFIG, waveSurge: 1 };
+  const drag = (ms: number) => 0.2 + (0.5 * ms) / 1000;
+
+  it("a hold charges in full, a drag stays a tap", () => {
+    expect(run(surge, () => 0.5)).toBeCloseTo(2, 1);
+    expect(run(surge, drag)).toBe(SWIPED); // below the shader's TAPPED
+  });
+  it("a drag that comes to rest charges from there", () => {
+    expect(run(surge, (ms) => drag(Math.min(ms, 500)), 2200)).toBeCloseTo(2, 1);
+  });
+  it("the shader tells a swipe from the quickest tap", () => {
+    const tapped = Number(/TAPPED = ([\d.]+)/.exec(readFileSync("public/shaders/parallax.frag", "utf8"))![1]);
+    expect(SWIPED).toBeLessThan(tapped);
+    expect(run(surge, () => 0.5, 0)).toBeGreaterThan(tapped);
+  });
+  it("taps don't cut off a red moon that's fading", () => {
+    const c = { ...DEFAULT_CONFIG, bloodMoon: 1, dolphin: 1, burstRiseSec: 0, burstLifeSec: 5.5 };
+    const t = new TouchEffects();
+    t.down({ x: 0.5, y: 1 }, at, c, 0);
+    t.up(1600);
+    for (let i = 0; i < 8; i++) {
+      t.update(0.3, 1700 + i * 300);
+      t.down({ x: 0.5, y: 1 }, at, c, 1700 + i * 300);
+      t.up(1750 + i * 300);
+    }
+    expect(t.bursts.some((b) => b.size === 2)).toBe(true);
+  });
+  it("other packs charge while dragging, as before", () => {
+    expect(run({ ...DEFAULT_CONFIG, fireworks: 1 }, drag)).toBeCloseTo(2, 1);
   });
 });

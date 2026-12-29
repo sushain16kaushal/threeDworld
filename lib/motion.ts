@@ -206,6 +206,22 @@ export type WallpaperConfig = {
   smoke: number;
   /** The chimney's top, [x, y] (0..1, top-left origin). */
   smokeAt: [number, number];
+  /** Drag: the water glows where the finger stirs it, and goes out again. */
+  bioTrail: number;
+  /** Tap on the moon at flareAt: it flares, its light runs down the water and up the wave around curlAt. */
+  moonGlow: number;
+  /** Hold still: the wave around curlAt fills with light; let go: glowing spray flies off its tip at crestAt. */
+  waveSurge: number;
+  /** Tap on the water: a glowing dolphin leaps out of it. Needs `horizon`. */
+  dolphin: number;
+  /** Hold the moon at flareAt: it turns red, and the scene with it; let go: slowly back, over burstLifeSec. */
+  bloodMoon: number;
+  /** Swipe over the sky: stars fall that way and light up the water where they land. Needs `horizon`. */
+  starRain: number;
+  /** Middle of the wave's hollow, [x, y] (0..1, top-left origin). */
+  curlAt: [number, number];
+  /** Tip of the wave's lip, [x, y] (0..1, top-left origin). */
+  crestAt: [number, number];
   /** Where the sky ends for dayNight, from the top (0..1). */
   horizon: number;
   /** Depth of the layer a wiping finger lands on. For steam, 1 = in front of everything. */
@@ -334,6 +350,14 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   sleigh: 0,
   smoke: 0,
   smokeAt: [0.5, 0.5],
+  bioTrail: 0,
+  moonGlow: 0,
+  waveSurge: 0,
+  dolphin: 0,
+  bloodMoon: 0,
+  starRain: 0,
+  curlAt: [0.45, 0.44],
+  crestAt: [0.6, 0.4],
   horizon: 0.5,
   wipeDepth: 0.65,
   wipeRefreezeSec: 9,

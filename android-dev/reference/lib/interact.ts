@@ -26,9 +26,9 @@ import type { WallpaperConfig } from "@/lib/motion";
  */
 export const INTERACTIVE = {
   /** A finger draws on uWipe, on the layer at wipeDepth. */
-  wipeKeys: ["frost", "steam", "haze", "trail", "blizzard"],
+  wipeKeys: ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain"],
   /** A tap sets off one of uBursts, on the layer at burstDepth; holding makes it bigger. */
-  burstKeys: ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights"],
+  burstKeys: ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain"],
   /** uTouch and uTouchVel follow the finger, on the layer at touchDepth. */
   touchKeys: ["touchGlow", "wake", "timeStop"],
   /** uClockHands is kept up to date. */
@@ -61,6 +61,12 @@ export const FW_RISE = 0.7;
 export const FW_LIFE = 2.4;
 /** Holding this long gives the biggest firework. */
 export const CHARGE_MS = 1500;
+/** Effects that tell a tap, a hold and a swipe apart. */
+const STILL_KEYS = ["waveSurge", "dolphin", "bloodMoon", "starRain"] as const satisfies readonly (keyof WallpaperConfig)[];
+/** The size of the burst a swipe ends in with those: smaller than any tap's, so the shader knows (TAPPED there). */
+export const SWIPED = 0.6;
+/** With those only a still finger charges: while it moves, the charge drains this many times faster than it fills. */
+const DRAG_DRAIN = 5;
 const MIN_SIZE = 0.7;
 const MAX_SIZE = 2;
 
@@ -227,6 +233,8 @@ export class TouchEffects {
   private wiped = false;
   private lastWipe: Point | null = null;
   private charge: { at: Point; since: number; slot: number } | null = null;
+  /** With STILL_KEYS: where on the screen the finger last rested, whether it's draining the charge by moving, and whether it ever moved. */
+  private rest: { at: Point; moving: boolean; swiped: boolean } | null = null;
   /** The pack's numbers, as of the last touch. */
   private refreeze = REFREEZE_SECONDS;
   private burst = { rise: FW_RISE, life: FW_LIFE, chargeMs: CHARGE_MS };
@@ -245,6 +253,8 @@ export class TouchEffects {
     this.refreeze = config.wipeRefreezeSec;
     this.burst = { rise: config.burstRiseSec, life: config.burstLifeSec, chargeMs: config.burstChargeMs };
     if (uses(config, "wipeKeys")) this.wipeTo(at(config.wipeDepth), config.wipeRadius);
+    this.rest = STILL_KEYS.some((k) => config[k] > 0) ? { at: s, moving: false, swiped: false } : null;
+    if (config.bloodMoon > 0) this.next = this.weakestSlot();
     if (uses(config, "burstKeys")) this.startCharge(at(config.burstDepth), now);
     if (uses(config, "touchKeys")) {
       this.finger = at(config.touchDepth);
@@ -260,6 +270,7 @@ export class TouchEffects {
   }
 
   move(s: Point, at: PointAt, config: WallpaperConfig) {
+    if (this.rest && Math.hypot(s.x - this.rest.at.x, s.y - this.rest.at.y) > SWIPE_SLOP) this.rest = { at: s, moving: true, swiped: true };
     if (uses(config, "wipeKeys")) this.wipeTo(at(config.wipeDepth), config.wipeRadius);
     if (uses(config, "burstKeys")) this.moveCharge(at(config.burstDepth));
     if (this.finger) this.finger = at(config.touchDepth);
@@ -359,6 +370,12 @@ export class TouchEffects {
     this.next = (this.next + 1) % MAX_BURSTS;
   }
 
+  /** A free slot, else the oldest tap's: taps don't cut off a red moon that's still fading. */
+  private weakestSlot() {
+    const rank = (b: Burst) => (b.size <= 0 ? 2 : b.size < 1.2 ? 1 : 0) * 1000 + b.age;
+    return this.bursts.reduce((best, b, i) => (rank(b) > rank(this.bursts[best]) ? i : best), 0);
+  }
+
   moveCharge(p: Point) {
     if (this.charge) this.charge.at = p;
   }
@@ -369,7 +386,8 @@ export class TouchEffects {
     const { at, since, slot } = this.charge;
     const held = clamp((now - since) / this.burst.chargeMs, 0, 1);
     // Starts at the end of its rise: no rocket, it bursts under the finger.
-    this.bursts[slot] = { x: at.x, y: at.y, age: this.burst.rise, size: MIN_SIZE + (MAX_SIZE - MIN_SIZE) * held };
+    const swipe = this.rest?.swiped && held < 0.25; // (0.25: where a hold starts to count in the shader's surgePower)
+    this.bursts[slot] = { x: at.x, y: at.y, age: this.burst.rise, size: swipe ? SWIPED : MIN_SIZE + (MAX_SIZE - MIN_SIZE) * held };
     this.charge = null;
   }
 
@@ -431,6 +449,10 @@ export class TouchEffects {
     if (Math.abs(this.timeTarget - this.timeOfDay) < 0.001) this.timeOfDay = this.timeTarget;
     for (const r of this.rings) {
       if (r.strength > 0 && (r.age += dt) >= RING_LIFE) r.strength = 0;
+    }
+    if (this.charge && this.rest?.moving) {
+      this.charge.since = Math.min(now, this.charge.since + dt * 1000 * (1 + DRAG_DRAIN));
+      if (this.charge.since >= now) this.rest.moving = false; // empty: it fills again once the finger rests
     }
     this.bursts.forEach((b, i) => {
       if (this.charge?.slot === i) {

@@ -13,8 +13,8 @@ Until now every touch effect needed its own code in the app. From this version t
 
 | Channel | What the app does | Uniforms | Config keys now |
 |---|---|---|---|
-| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `blizzard` |
-| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `timeStop`, `sleigh`, `smoke`, `countdown`, `skyLanterns`, `starHeart`, `villageLights` |
+| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `blizzard`, `bioTrail`, `starRain` |
+| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `timeStop`, `sleigh`, `smoke`, `countdown`, `skyLanterns`, `starHeart`, `villageLights`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain` |
 | `touchKeys` | The finger is followed | `uTouch`, `uTouchVel` (**new**) | `touchGlow`, `wake`, `timeStop` |
 | `clockKeys` | The time is kept up to date | `uClockHands` (exists) | `clock` |
 
@@ -28,8 +28,8 @@ write the key names into the code, or the next effect needs an APK again.
 
    ```json
    "interactive": {
-     "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard"],
-     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights"],
+     "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain"],
+     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain"],
      "touchKeys": ["touchGlow", "wake", "timeStop"],
      "clockKeys": ["clock"]
    }
@@ -47,7 +47,7 @@ write the key names into the code, or the next effect needs an APK again.
    | `uTouchVel` | vec2 | `(pointer.vx, pointer.vy)` |
 
    Add both to the names the config can never set. Every other new uniform comes from the config through the generic code you have:
-   `steamArea`, `hazeArea` and `lakeArea` are in `areaBounds`; `smokeAt`, `heartAt` and `treeAt` are in `points`.
+   `steamArea`, `hazeArea` and `lakeArea` are in `areaBounds`; `smokeAt`, `heartAt`, `treeAt`, `curlAt` and `crestAt` are in `points`.
 5. **Use the pack's numbers** instead of constants (`defaults` has them for packs that don't set them):
 
    | Key | Default | What it is |
@@ -83,6 +83,23 @@ new shader, the configs and the lists are enough.
 
 `timeStop` is in two lists: it needs the burst and `uTouch`. `uTouch.w` (age) must keep counting after the finger lifts.
 
+## Glowing sea (`water-wave`, 30 December 2026)
+
+On the channels above, so the new shader, config and lists are enough.
+
+| Touch | What happens |
+|---|---|
+| Drag | The water glows blue where the finger stirs it, for about 4 s |
+| Tap the moon | It flares, its light runs down the water, then up the wave from its foot to its tip |
+| Hold still 1.5 s | The scene dims and the wave fills with light. Letting go: glowing spray flies off its tip |
+| Tap the water | A glowing dolphin leaps out of it; taps in a row make a pod |
+| Hold the moon 1.5 s | It turns red, and the whole scene with it. Letting go: back to blue in about 5 s |
+| Swipe over the sky | Stars fall that way and light up the water where they land |
+
+**One small optional change in the app:** port `rest`, `STILL_KEYS`, `SWIPED`, `DRAG_DRAIN` and `weakestSlot` from
+`reference/lib/interact.ts` (in `down`, `move`, `releaseCharge` and `update`). A drag then sets off neither the wave nor a dolphin, and taps
+don't cut off a red moon. Without it, letting go after a drag over the water does set one off: it looks fine, so this **doesn't raise `minAppVersionCode`**.
+
 ## Day and night (`anime-sakura`)
 
 A swipe turns the sunset into night (down or left) or day (up or right), and it stays there. This one needs code in the app, because
@@ -115,7 +132,7 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 
 | Effect | Wallpapers |
 |---|---|
-| Tap ripples | `water-splash`, `water-wave`, `water-shoreline`, `water-droplet`, `nature-lotus` |
+| Tap ripples | `water-splash`, `water-shoreline`, `water-droplet`, `nature-lotus` |
 | Petal burst | `anime-sakura`, `anime-shrine`, `anime-island` |
 | Neon pulse | `cybercity-skyline` |
 | Sparks | `nature-fox`, `nature-stag`, `nature-oak`, `nature-arch`, `anime-rooftop` |
@@ -124,7 +141,7 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 | Haze (drag) | `nature-stag`, `nature-oak` |
 | Stardust trail (drag) | `anime-station`, `space-nebula` |
 | Finger light | `space-crystals`, `anime-shrine` |
-| Water wake (drag) | `water-splash`, `water-wave` |
+| Water wake (drag) | `water-splash` |
 
 `reference/frames/` is from before this update. There are none for `winter-cabin`, and `cybercity-window`, `space-window`,
 `water-raindrops`, `nature-stag` and `nature-oak` now have steam or haze that the frames don't show.

@@ -121,6 +121,14 @@ const toExportJson = (c: WallpaperConfig) =>
       treeAt: c.treeAt.map((v) => +v.toFixed(3)),
       lakeArea: c.lakeArea.map((v) => +v.toFixed(3)),
       smokeAt: c.smokeAt.map((v) => +v.toFixed(3)),
+      bioTrail: +c.bioTrail.toFixed(2),
+      moonGlow: +c.moonGlow.toFixed(2),
+      waveSurge: +c.waveSurge.toFixed(2),
+      dolphin: +c.dolphin.toFixed(2),
+      bloodMoon: +c.bloodMoon.toFixed(2),
+      starRain: +c.starRain.toFixed(2),
+      curlAt: c.curlAt.map((v) => +v.toFixed(3)),
+      crestAt: c.crestAt.map((v) => +v.toFixed(3)),
       horizon: +c.horizon.toFixed(3),
       wipeDepth: +c.wipeDepth.toFixed(2),
       wipeRefreezeSec: +c.wipeRefreezeSec.toFixed(2),
@@ -235,6 +243,12 @@ type EffectKey =
   | "blizzard"
   | "sleigh"
   | "smoke"
+  | "bioTrail"
+  | "moonGlow"
+  | "waveSurge"
+  | "dolphin"
+  | "bloodMoon"
+  | "starRain"
   | "fireflies"
   | "stars";
 
@@ -273,8 +287,8 @@ const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
 type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "lakeArea" | PointKey;
-type PointKey = "flareAt" | "smokeAt" | "heartAt" | "treeAt";
-const POINTS: readonly string[] = ["flareAt", "smokeAt", "heartAt", "treeAt"] satisfies PointKey[];
+type PointKey = "flareAt" | "smokeAt" | "heartAt" | "treeAt" | "curlAt" | "crestAt";
+const POINTS: readonly string[] = ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt"] satisfies PointKey[];
 /** The places that are a point, not a box. */
 const isPoint = (k: string): k is PointKey => POINTS.includes(k);
 type MapMode = "focus" | "subject" | PlaceKey;
@@ -300,6 +314,8 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   heartAt: { effect: "starHeart", button: "Place heart", hint: "Click where the middle of the heart goes, in the open sky." },
   treeAt: { effect: "villageLights", button: "Place tree", hint: "Click the middle of the lit tree." },
   smokeAt: { effect: "smoke", button: "Place chimney", hint: "Click the top of the chimney." },
+  curlAt: { effect: "waveSurge", button: "Place hollow", hint: "Click the middle of the hollow under the curling wave." },
+  crestAt: { effect: "waveSurge", button: "Place tip", hint: "Click the tip of the wave's lip, where the spray flies off." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -357,6 +373,12 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "blizzard", label: "Blizzard", help: "Drag: a storm that dies down to a starry sky. Best with a wipe radius of 0.3" },
   { key: "sleigh", label: "Sleigh", help: "Tap the moon (Place light): Santa flies past it. Tap delay offset 0" },
   { key: "smoke", label: "Chimney smoke", help: "Smoke from the chimney (Place chimney), more after a tap on it" },
+  { key: "bioTrail", label: "Glowing trail", help: "Drag: the water glows blue where the finger stirs it" },
+  { key: "moonGlow", label: "Moon glow", help: "Tap the moon (Place light): it flares, and its light runs over the water and up the wave (Place hollow). Tap delay offset 0" },
+  { key: "waveSurge", label: "Wave surge", help: "Hold still: the wave (Place hollow) fills with light; let go: glowing spray flies off its tip (Place tip). Tap delay offset 0" },
+  { key: "dolphin", label: "Dolphin", help: "Tap the water: a glowing dolphin leaps out of it. Uses the horizon. Tap delay offset 0" },
+  { key: "bloodMoon", label: "Blood moon", help: "Hold the moon (Place light): it and the scene turn red; let go: slowly back over the tap duration. Tap delay offset 0" },
+  { key: "starRain", label: "Star rain", help: "Swipe over the sky: stars fall that way and light up the water. Uses the horizon. Tap delay offset 0" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];

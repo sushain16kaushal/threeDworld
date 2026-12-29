@@ -40,8 +40,8 @@
   "traffic": 0,
   "flare": 0,
   "flareAt": [
-    0.8,
-    0.377
+    0.803,
+    0.378
   ],
   "glass": 0,
   "glassArea": [
@@ -58,20 +58,35 @@
     0.7
   ],
   "petals": 0,
-  "tapRipple": 1,
-  "tapRippleFlat": 0.5,
-  "wake": 0.8,
   "burstDepth": 0.4,
   "burstRiseSec": 0,
-  "touchDepth": 0.4,
+  "burstLifeSec": 5.5,
+  "bioTrail": 1,
+  "moonGlow": 1,
+  "waveSurge": 1,
+  "dolphin": 1,
+  "bloodMoon": 1,
+  "starRain": 1,
+  "horizon": 0.475,
+  "curlAt": [
+    0.45,
+    0.44
+  ],
+  "crestAt": [
+    0.6,
+    0.4
+  ],
+  "wipeDepth": 0.4,
+  "wipeRefreezeSec": 4,
+  "wipeRadius": 0.055,
   "unlockZoom": 0.1,
-  "focusX": 0.5,
+  "focusX": 0.58,
   "focusY": 0.5,
   "fit": "smart",
   "subject": [
-    0,
-    0.098,
-    0.398,
-    0.821
+    0.36,
+    0.24,
+    0.88,
+    0.7
   ]
 }
