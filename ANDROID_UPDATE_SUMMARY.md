@@ -114,6 +114,11 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 - Keep drawing until `timeOfDay` has reached its target.
 - Swiping down or up opens the launcher's panels on many phones. Sideways works there too, also while the home screen's page turns.
 
+## No more ripples (30 December 2026)
+
+Nothing to build. `tapRipple`, `wake` and `puddles` are off in every wallpaper: `water-wave`, `water-splash`, `water-shoreline`,
+`water-droplet`, `nature-lotus` and `cybercity-street`. The code for them stays, the configs just don't use it.
+
 ## Easy to get wrong
 
 - **`mist`, `drone`, `overcharge`, `lantern`, `puddles`, `engine`, `boost` and `paint` aren't in the lists.** They keep the code they have
@@ -132,7 +137,6 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 
 | Effect | Wallpapers |
 |---|---|
-| Tap ripples | `water-splash`, `water-shoreline`, `water-droplet`, `nature-lotus` |
 | Petal burst | `anime-sakura`, `anime-shrine`, `anime-island` |
 | Neon pulse | `cybercity-skyline` |
 | Sparks | `nature-fox`, `nature-stag`, `nature-oak`, `nature-arch`, `anime-rooftop` |
@@ -141,7 +145,6 @@ and the picture is as it was. Build it into the same APK if you can, or a later 
 | Haze (drag) | `nature-stag`, `nature-oak` |
 | Stardust trail (drag) | `anime-station`, `space-nebula` |
 | Finger light | `space-crystals`, `anime-shrine` |
-| Water wake (drag) | `water-splash` |
 
 `reference/frames/` is from before this update. There are none for `winter-cabin`, and `cybercity-window`, `space-window`,
 `water-raindrops`, `nature-stag` and `nature-oak` now have steam or haze that the frames don't show.

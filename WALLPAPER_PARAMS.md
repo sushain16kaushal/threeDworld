@@ -215,11 +215,11 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Cybercity Hovercar | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · dust 0.4 · flicker 0.7 · traffic 0.9 · hover 1 · engine 1 · boost 1 · paint 1 |
 | Cybercity Overlook | sheen 0.7 · light 0.6 · flare 0.5 | glow 0.7 · fog 0.6 · stars 0.4 · drift 0.3 · flicker 0.7 · traffic 0.9 · mist 0.8 · drone 1 · overcharge 1 |
 | Cybercity Skyline | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.5 · flicker 0.7 · traffic 0.9 · neonPulse 1 |
-| Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 · overcharge 1 · lantern 1 · puddles 1 |
+| Cybercity Street | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.4 · dust 0.4 · flicker 0.8 · traffic 0.7 · overcharge 1 · lantern 1 |
 | Cybercity Window | sheen 0.7 · light 0.6 | glow 0.7 · fog 0.5 · stars 0.7 · flicker 0.7 · traffic 0.8 · glass 0.9 · steam 0.75 |
 | Nature Arch | sheen 0.7 · light 0.6 | fog 0.2 · stars 1 · dust 0.4 · drift 0.3 · sparks 1 |
 | Nature Fox | sheen 0.7 · light 0.6 | fog 0.5 · leaves 1 · dust 0.5 · wind 0.8 · sparks 1 |
-| Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 · tapRipple 0.8 |
+| Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 |
 | Nature Oak | sheen 0.7 · light 0.6 · flare 0.8 | fog 0.5 · fireflies 0.8 · dust 0.5 · drift 0.6 · wind 0.9 · sparks 1 · haze 0.45 |
 | Nature Stag | sheen 0.7 · light 0.6 | fog 0.6 · fireflies 1 · dust 0.7 · wind 0.9 · sparks 1 · haze 0.5 |
 | Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 · gravity 1 |
@@ -227,10 +227,10 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 · gravity 1 · touchGlow 1 |
 | Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 · gravity 1 · trail 0.9 |
 | Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 · steam 0.6 |
-| Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 · tapRipple 0.8 |
+| Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 |
 | Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 · steam 0.7 |
-| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 · tapRipple 1 |
-| Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 · tapRipple 1 · wake 0.8 |
+| Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 |
+| Water Splash | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.8 · dust 0.4 |
 | Water Wave | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 0.5 · ripple 0.8 · dust 0.3 · bioTrail 1 · moonGlow 1 · waveSurge 1 · dolphin 1 · bloodMoon 1 · starRain 1 |
 | Winter Cabin | sheen 0.3 | fog 0.2 · flicker 0.4 · snow 0.7 · smoke 1 · blizzard 1 |
 | Winter Clocktower | sheen 0.5 · light 0.6 | fog 0.3 · stars 1 · flicker 0.4 · snow 0.9 · midnight 1 · clock 1 · timeStop 1 |
@@ -373,14 +373,14 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Framing | focusX `0.5` · focusY `0.5` · **fit `cover`** · **subject `[0, 0, 1, 0.839]`** |
 
 #### Cybercity Street
-`cybercity-street` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, flicker, traffic, overcharge, powerArea, lantern, lanternArea, puddles, subject
+`cybercity-street` · 941 × 1672 · background layer: yes · changed: movement, zoom, sheen, glow, fog, stars, light, dust, flicker, traffic, overcharge, powerArea, lantern, lanternArea, subject
 
 | Category | Parameters |
 |---|---|
 | Motion / camera | **movement `0.09`** · **zoom `1.109`** · smoothing `0.1` · spring `0` · vertical `0.2` · sensitivity `1.5` · autoSway `true` · focusDepth `0.5` · dof `0` |
 | Static effects | **sheen `0.7`** · **light `0.6`** |
 | Animated effects | **glow `0.7`** · **fog `0.5`** · **stars `0.4`** · **dust `0.4`** · **flicker `0.8`** · **traffic `0.7`** |
-| Touch | **overcharge `1`** · **powerArea `[0, 0, 1, 1]`** · **lantern `1`** · **lanternArea `[0.17, 0.12, 0.405, 0.405]`** · **puddles `1`** (puddleArea `[0, 0.6, 1, 1]`) |
+| Touch | **overcharge `1`** · **powerArea `[0, 0, 1, 1]`** · **lantern `1`** · **lanternArea `[0.17, 0.12, 0.405, 0.405]`** |
 | Intro | unlockZoom `0.1` |
 | Framing | focusX `0.5` · focusY `0.5` · fit `smart` · **subject `[0, 0, 0.558, 0.887]`** |
 
