@@ -44,7 +44,17 @@ export const STATUSES = {
 } as const;
 export type RequestStatus = keyof typeof STATUSES;
 
-export type CustomRequest = RequestInput & { id: string; status: RequestStatus; note: string; createdAt: string };
+export type CustomRequest = RequestInput & {
+  id: string;
+  status: RequestStatus;
+  note: string;
+  createdAt: string;
+  /** The team member whose link it came from. Null: nobody. Missing until migration 0008 has run. */
+  referrerId?: string | null;
+};
+
+/** Someone who brings customers with their own link. `paid`: their requests that were paid and not cancelled. */
+export type TeamMember = { id: string; name: string; code: string; active: boolean; requests: number; paid: number };
 
 export type Feedback = {
   id: string;
@@ -88,11 +98,12 @@ export const whatsappUrl = (number: string, text: string) => `https://wa.me/${nu
 /** Short reference both sides can quote in the chat. */
 export const requestRef = (id: string) => id.slice(0, 8).toUpperCase();
 
-/** `offer`: the request was sent while the offer was on. */
-export function requestMessage(id: string, r: RequestInput, offer: boolean) {
+/** `offer`: the request was sent while the offer was on. `ref`: the code of the team member whose link it came from. */
+export function requestMessage(id: string, r: RequestInput, offer: boolean, ref: string | null = null) {
   return [
     "Hi Auradepth, I'd like a custom 3D wallpaper.",
     `Request: ${requestRef(id)}`,
+    ...(ref ? [`Referred by: ${ref}`] : []),
     `Name: ${r.name}`,
     `Phone: ${r.phoneModel}`,
     `Occasion: ${r.occasion}`,

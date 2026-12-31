@@ -8,7 +8,7 @@ admin dashboard (`/admin`).
 |---|---|---|
 | `/` | Landing page. Hero phone = the "hero" wallpaper, gallery = every shown wallpaper | Everyone |
 | `/custom` | Custom wallpapers: the pitch and the request form | Everyone |
-| `/admin` | Dashboard: private wallpapers, custom requests, feedback, poll, show/hide, order, hero, rename, delete, add wallpapers, APK link, password | Admin |
+| `/admin` | Dashboard: private wallpapers, custom requests, team links, feedback, poll, show/hide, order, hero, rename, delete, add wallpapers, APK link, password | Admin |
 | `/admin/editor` | The tuning tool (same as `/preview`) on the website's wallpapers, with **Save to website** | Admin |
 | `/preview` | The original tool on the local packs in `public/packs/` | Admin (or `PREVIEW_PUBLIC=1`) |
 
@@ -73,6 +73,10 @@ the dashboard shows those too, read-only.
   number, the starting price and the choices are in `lib/engagement.ts`. **`FAST_DELIVERY`
   (`true`) promises delivery within 24 hours of payment**, which needs a released app that can receive
   a private wallpaper. `false` takes the promise off: the delivery date is then agreed with each price.
+- **Referrals** (dashboard > **Team**): each member has a link, `/custom?ref=code`; `/?ref=code` works too. The browser
+  remembers the last one opened for 30 days (`lib/referral.ts`, localStorage), and a request sent from it shows
+  **Referred by**, which can also be set by hand. Paid = status paid, in progress or delivered. Needs
+  `supabase/migrations/0008_referrals.sql` (`npm run db:migrate`); until then requests are saved without a referrer.
 - **Offer**: `OFFER` in `lib/engagement.ts` (New Year: 50% off, 25 December 2026 to 1 January 2027, Indian time).
   It shows on `/custom`, in the home page's custom banner, the form's budgets and the WhatsApp message, and
   goes away by itself after the last day. Requests sent during it are marked in the dashboard.

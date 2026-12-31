@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BUDGETS, OCCASIONS, OFFER, STYLES, normalizePhone, offerOn, requestMessage } from "@/lib/engagement";
 
-const store = vi.hoisted(() => ({ requests: [] as unknown[], feedback: [] as unknown[], over: false }));
+const store = vi.hoisted(() => ({ requests: [] as unknown[], referrers: [] as unknown[], feedback: [] as unknown[], over: false }));
 vi.mock("@/lib/server/engagement", () => ({
   ipHash: () => "hash",
   overLimit: async () => store.over,
   tooMany: () => Response.json({ error: "Too many" }, { status: 429 }),
-  insertRequest: async (r: unknown) => (store.requests.push(r), "id-1"),
+  findReferrer: async (code: string | null) => (code === "rahul" ? { id: "member-1", code } : null),
+  insertRequest: async (r: unknown, _hash: string, referrerId: string | null) => (
+    store.requests.push(r), store.referrers.push(referrerId), "id-1"
+  ),
   insertFeedback: async (f: unknown) => void store.feedback.push(f),
 }));
 
+import { cleanCode, readRef, saveRef } from "@/lib/referral";
 import { POST as postRequest } from "@/app/api/custom-request/route";
 import { POST as postFeedback } from "@/app/api/feedback/route";
 
@@ -19,7 +23,7 @@ const valid = {
   occasion: OCCASIONS[0], style: STYLES[0], budget: BUDGETS[0],
 };
 
-beforeEach(() => Object.assign(store, { requests: [], feedback: [], over: false }));
+beforeEach(() => Object.assign(store, { requests: [], referrers: [], feedback: [], over: false }));
 
 describe("normalizePhone", () => {
   it.each([
@@ -49,6 +53,39 @@ describe("custom request", () => {
     store.over = true;
     expect((await postRequest(post(valid))).status).toBe(429);
     expect(store.requests).toEqual([]);
+  });
+});
+
+describe("referral", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  it("remembers the last link for 30 days", () => {
+    const s = memory();
+    saveRef("?ref=asha", s, 0);
+    saveRef("?utm_source=x&ref=Rahul", s, day);
+    saveRef("", s, 2 * day);
+    saveRef("?ref=<script>", s, 2 * day);
+    expect(readRef(s, 30 * day)).toBe("rahul");
+    expect(readRef(s, 31 * day)).toBeNull();
+  });
+  it("survives broken storage and refuses bad codes", () => {
+    expect(readRef({ getItem: () => "{", setItem: () => {} })).toBeNull();
+    for (const bad of ["", "a b", "-a", "a--b", "a".repeat(31), 5, null]) expect(cleanCode(bad)).toBeNull();
+  });
+  it("is saved with the request, and an unknown code never stops one", async () => {
+    const known = await postRequest(post({ ...valid, ref: "Rahul" }));
+    expect(await known.json()).toEqual({ id: "id-1", ref: "rahul" });
+    const unknown = await postRequest(post({ ...valid, ref: "nobody" }));
+    expect(await unknown.json()).toEqual({ id: "id-1", ref: null });
+    await postRequest(post({ ...valid, ref: { x: 1 } }));
+    expect(store.referrers).toEqual(["member-1", null, null]);
+  });
+  it("is in the WhatsApp message only when there is one", () => {
+    expect(requestMessage("12345678", valid, false, "rahul")).toContain("Referred by: rahul");
+    expect(requestMessage("12345678", valid, false)).not.toContain("Referred");
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import CustomBanner from "@/components/site/CustomBanner";
 import { Accent, SectionTitle } from "@/components/site/Heading";
+import RememberRef from "@/components/site/RememberRef";
 import RequestForm from "@/components/site/RequestForm";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteHeader, { type NavLink } from "@/components/site/SiteHeader";
@@ -70,6 +71,7 @@ export default async function CustomPage() {
   const [{ settings }, offer] = await Promise.all([getPublicSiteData(), isOfferOn()]);
   return (
     <div id="top" className="theme-paper relative flex flex-1 flex-col overflow-x-clip">
+      <RememberRef />
       <SiteHeader
         settings={settings}
         links={LINKS}

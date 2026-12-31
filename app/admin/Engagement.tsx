@@ -15,7 +15,10 @@ import {
   type CustomRequest,
   type Feedback,
   type RequestStatus,
+  type TeamMember,
 } from "@/lib/engagement";
+import { REF_DAYS } from "@/lib/referral";
+import { slugify } from "@/lib/site";
 
 /** The dashboard's tabs for what visitors send: custom requests, feedback and poll votes. */
 
@@ -133,26 +136,45 @@ const card = "rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/10";
 
 export function Requests() {
   const { list, error, busy, run } = useList<CustomRequest>("/api/admin/requests");
+  const team = useList<TeamMember>("/api/admin/team");
   const [filter, setFilter] = useState<RequestStatus | "all">("all");
-  const count = (s: RequestStatus) => list?.filter((r) => r.status === s).length ?? 0;
-  const shown = list?.filter((r) => filter === "all" || r.status === filter) ?? null;
+  const [from, setFrom] = useState("all"); // a member's id, or "direct"
+  const theirs = list?.filter((r) => from === "all" || (r.referrerId ?? "direct") === from) ?? null;
+  const count = (s: RequestStatus) => theirs?.filter((r) => r.status === s).length ?? 0;
+  const shown = theirs?.filter((r) => filter === "all" || r.status === filter) ?? null;
 
   return (
     <section>
       <Heading title="Custom requests">
         Wallpapers people asked for. A request is here even if its sender never sent the WhatsApp message.
       </Heading>
-      <label className="mt-5 flex items-center gap-3 text-sm text-copy">
-        Show
-        <select className="input max-w-56 bg-ink-900" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-          <option value="all">All ({list?.length ?? 0})</option>
-          {Object.entries(STATUSES).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label} ({count(id as RequestStatus)})
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3">
+        <label className="flex items-center gap-3 text-sm text-copy">
+          Show
+          <select className="input max-w-56 bg-ink-900" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+            <option value="all">All ({theirs?.length ?? 0})</option>
+            {Object.entries(STATUSES).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label} ({count(id as RequestStatus)})
+              </option>
+            ))}
+          </select>
+        </label>
+        {!!team.list?.length && (
+          <label className="flex items-center gap-3 text-sm text-copy">
+            Referred by
+            <select className="input max-w-56 bg-ink-900" value={from} onChange={(e) => setFrom(e.target.value)}>
+              <option value="all">Anyone</option>
+              <option value="direct">Direct (nobody)</option>
+              {team.list.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.code})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
       <ListState list={shown} error={error} empty="No requests here yet." />
       <ul className="mt-6 grid gap-3">
         {shown?.map((r) => (
@@ -198,6 +220,24 @@ export function Requests() {
             <p className="mt-3 max-w-[65ch] break-words whitespace-pre-wrap text-copy">{r.idea}</p>
             <p className="mt-2 text-sm text-copy-muted">{[r.phoneModel, r.occasion, r.style, r.budget].join(" · ")}</p>
             {offerOn(Date.parse(r.createdAt)) && <p className="mt-2 text-sm font-semibold text-white">{OFFER.title}</p>}
+            {!!team.list?.length && (
+              <label className="mt-3 flex items-center gap-3 text-sm text-copy">
+                Referred by
+                <select
+                  className={`input max-w-56 bg-ink-900 ${r.referrerId ? "font-semibold text-white" : ""}`}
+                  value={r.referrerId ?? ""}
+                  disabled={busy}
+                  onChange={(e) => run("PATCH", r.id, { referrerId: e.target.value || null })}
+                >
+                  <option value="">Direct</option>
+                  {team.list.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <NoteField key={r.note} value={r.note} onSave={(note) => run("PATCH", r.id, { note })} />
           </li>
         ))}
@@ -220,6 +260,91 @@ function NoteField({ value, onSave }: { value: string; onSave: (v: string) => vo
       onBlur={() => draft.trim() !== value && onSave(draft.trim())}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
+  );
+}
+
+// ---------- Team ----------
+
+/** The live site's address, also in a dashboard on localhost if NEXT_PUBLIC_SITE_URL is set. */
+const refLink = (code: string) => `${process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || window.location.origin}/custom?ref=${code}`;
+
+export function Team() {
+  const { list, error, busy, run } = useList<TeamMember>("/api/admin/team");
+  const [name, setName] = useState("");
+  const [typed, setTyped] = useState<string | null>(null); // null: made from the name
+  const [copied, setCopied] = useState<string | null>(null);
+  const code = typed ?? slugify(name).slice(0, 30).replace(/-+$/, "");
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await run("POST", null, { name, code })) {
+      setName("");
+      setTyped(null);
+    }
+  };
+  const copy = async (m: TeamMember) => {
+    try {
+      await navigator.clipboard.writeText(refLink(m.code));
+      setCopied(m.id);
+    } catch {
+      window.prompt("Copy this link:", refLink(m.code));
+    }
+  };
+
+  return (
+    <section>
+      <Heading title="Team">
+        Everyone gets their own link to post. A custom request sent within {REF_DAYS} days of opening it shows their name.
+        If someone opened two links, the last one counts.
+      </Heading>
+      <ListState list={list} error={error} empty="Nobody here yet. Add someone below." />
+      <ul className="mt-6 grid gap-3">
+        {list?.map((m) => (
+          <li key={m.id} className={`${card} flex flex-wrap items-start justify-between gap-3`}>
+            <div className="min-w-0">
+              <p className="font-semibold text-white">
+                {m.name}
+                {!m.active && <span className="ml-2 text-sm font-normal text-copy-muted">Paused: new requests don&apos;t count</span>}
+              </p>
+              <p className="mt-0.5 font-mono text-sm break-all text-copy">{refLink(m.code)}</p>
+              <p className="mt-2 text-sm text-copy">
+                {m.requests} {m.requests === 1 ? "request" : "requests"} · <strong className="text-white">{m.paid} paid</strong>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <SmallButton onClick={() => copy(m)}>{copied === m.id ? "Copied" : "Copy link"}</SmallButton>
+              <SmallButton disabled={busy} onClick={() => run("PATCH", m.id, { active: !m.active })}>
+                {m.active ? "Pause" : "Turn on"}
+              </SmallButton>
+              {m.requests === 0 && (
+                <SmallButton
+                  danger
+                  disabled={busy}
+                  onClick={() => window.confirm(`Delete ${m.name} and their link?`) && run("DELETE", m.id)}
+                >
+                  Delete
+                </SmallButton>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="glass mt-8 grid max-w-2xl gap-5 rounded-3xl p-6">
+        <h2 className="font-display text-lg font-semibold">Add someone</h2>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-copy">Name</span>
+          <input className="input" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-copy">Link name (can&apos;t be changed later)</span>
+          <input className="input" required maxLength={30} placeholder="rahul" value={code} onChange={(e) => setTyped(e.target.value.toLowerCase())} />
+          {code && <span className="mt-1.5 block text-sm break-all text-copy-muted">{refLink(code)}</span>}
+        </label>
+        <button disabled={busy} className="min-h-12 rounded-full bg-aura font-semibold text-white disabled:opacity-60">
+          {busy ? "Saving..." : "Add and make the link"}
+        </button>
+      </form>
+    </section>
   );
 }
 

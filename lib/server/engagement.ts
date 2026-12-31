@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
 import { SITE_TAG } from "@/lib/server/data";
 import { sql } from "@/lib/server/db";
-import type { AdminPoll, AppActivity, CustomRequest, Feedback, PublicPoll, RequestInput, RequestStatus } from "@/lib/engagement";
+import type { AdminPoll, AppActivity, CustomRequest, Feedback, PublicPoll, RequestInput, RequestStatus, TeamMember } from "@/lib/engagement";
 import type { Review } from "@/lib/reviews";
 
 /** Tables of migration 0005 (not the Android app's own polls and poll_votes). The public page works without them (no poll, no reviews). */
@@ -83,24 +83,69 @@ export async function deleteFeedback(id: string) {
 
 // ---------- Custom wallpaper requests ----------
 
-export async function insertRequest(r: RequestInput, hash: string) {
-  const [row] = await sql<{ id: string }[]>`insert into custom_requests ${sql({ ...r, ipHash: hash })} returning id`;
+export async function insertRequest(r: RequestInput, hash: string, referrerId: string | null) {
+  // (the column is only named when needed: requests must be saved before migration 0008 too)
+  const values = { ...r, ipHash: hash, ...(referrerId && { referrerId }) };
+  const [row] = await sql<{ id: string }[]>`insert into custom_requests ${sql(values)} returning id`;
   return row.id;
 }
 
-export async function listRequests() {
-  return sql<CustomRequest[]>`
-    select id, name, whatsapp, phone_model, occasion, style, budget, idea, status, note, created_at
-    from custom_requests order by created_at desc limit 500`;
+export async function listRequests(): Promise<CustomRequest[]> {
+  // select *: works before migration 0008 has added its column.
+  const rows = await sql<(CustomRequest & { ipHash?: string })[]>`
+    select * from custom_requests order by created_at desc limit 500`;
+  return rows.map((r) => ({ ...r, ipHash: undefined }));
 }
 
-export async function updateRequest(id: string, patch: { status?: RequestStatus; note?: string }) {
+export async function updateRequest(id: string, patch: { status?: RequestStatus; note?: string; referrerId?: string | null }) {
   if (!Object.keys(patch).length) return;
   await sql`update custom_requests set ${sql(patch)} where id = ${id}`;
 }
 
 export async function deleteRequest(id: string) {
   await sql`delete from custom_requests where id = ${id}`;
+}
+
+// ---------- Team members and their links (table of migration 0008) ----------
+
+/** The active member with this code. Never stops a request: without the table, or on an error, it's nobody. */
+export async function findReferrer(code: string | null) {
+  if (!code) return null;
+  try {
+    const [row] = await sql<{ id: string; code: string }[]>`select id, code from team_members where code = ${code} and active`;
+    return row ?? null;
+  } catch (e) {
+    console.error("findReferrer:", e);
+    return null;
+  }
+}
+
+export async function memberExists(id: string) {
+  return (await sql`select 1 from team_members where id = ${id}`).length > 0;
+}
+
+export async function listTeam() {
+  return sql<TeamMember[]>`
+    select m.id, m.name, m.code, m.active, count(r.id)::int as requests,
+      (count(r.id) filter (where r.status in ('paid', 'in_progress', 'delivered')))::int as paid
+    from team_members m left join custom_requests r on r.referrer_id = m.id
+    group by m.id order by m.active desc, m.created_at`;
+}
+
+/** False if the code is taken. */
+export async function insertMember(name: string, code: string) {
+  const rows = await sql`insert into team_members ${sql({ name, code })} on conflict (code) do nothing returning id`;
+  return rows.length > 0;
+}
+
+export async function setMemberActive(id: string, active: boolean) {
+  await sql`update team_members set active = ${active} where id = ${id}`;
+}
+
+/** False if they have requests. */
+export async function deleteMember(id: string) {
+  await sql`delete from team_members m where id = ${id} and not exists (select 1 from custom_requests where referrer_id = m.id)`;
+  return !(await memberExists(id));
 }
 
 // ---------- Poll ----------

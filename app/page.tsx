@@ -8,6 +8,7 @@ import { Accent, SectionTitle } from "@/components/site/Heading";
 import Hero from "@/components/site/Hero";
 import OpenButton from "@/components/site/OpenButton";
 import Poll from "@/components/site/Poll";
+import RememberRef from "@/components/site/RememberRef";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteHeader, { type NavLink } from "@/components/site/SiteHeader";
 import type { WallpaperConfig } from "@/lib/motion";
@@ -108,6 +109,7 @@ export default async function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
+      <RememberRef />
       <SiteHeader settings={settings} links={links} notice={notice} />
       <main className="flex-1">
         <Hero featured={featured} settings={settings} />

@@ -3,19 +3,20 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { FeedbackList, Polls, Requests } from "./Engagement";
+import { FeedbackList, Polls, Requests, Team } from "./Engagement";
 import PrivateWallpapers from "./PrivateWallpapers";
 import { api, initialConfig, loadImage, toWebp, uploadToImageKit } from "@/lib/admin";
 import type { CustomRequest } from "@/lib/engagement";
 import { newPrivateId } from "@/lib/unlock";
 import { SLUG_RE, categoryLabel, resizedUrl, slugify, type SiteSettings, type SiteWallpaper } from "@/lib/site";
 
-type Tab = "wallpapers" | "add" | "private" | "requests" | "feedback" | "poll" | "settings" | "account";
+type Tab = "wallpapers" | "add" | "private" | "requests" | "team" | "feedback" | "poll" | "settings" | "account";
 const TABS: { id: Tab; label: string }[] = [
   { id: "wallpapers", label: "Wallpapers" },
   { id: "add", label: "Add wallpaper" },
   { id: "private", label: "Private" },
   { id: "requests", label: "Custom requests" },
+  { id: "team", label: "Team" },
   { id: "feedback", label: "Feedback" },
   { id: "poll", label: "Poll" },
   { id: "settings", label: "APK & site" },
@@ -87,6 +88,7 @@ export default function AdminDashboard() {
           <PrivateWallpapers wallpapers={wallpapers.filter((w) => w.isPrivate)} onChange={setWallpapers} />
         )}
         {tab === "requests" && <Requests />}
+        {tab === "team" && <Team />}
         {tab === "feedback" && <FeedbackList />}
         {tab === "poll" && <Polls />}
         {tab === "settings" && <SettingsForm />}

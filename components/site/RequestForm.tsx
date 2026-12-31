@@ -20,6 +20,18 @@ import {
   type RequestInput,
 } from "@/lib/engagement";
 import { postJson } from "@/lib/postJson";
+import { cleanCode, readRef } from "@/lib/referral";
+
+/** Whose link brought this visitor: the one in the address, or the last one they opened. */
+function currentRef() {
+  const here = cleanCode(new URLSearchParams(window.location.search).get("ref"));
+  if (here) return here;
+  try {
+    return readRef(window.localStorage);
+  } catch {
+    return null; // storage is blocked
+  }
+}
 
 /**
  * Custom wallpaper request. It is saved first, then WhatsApp opens in this tab (browsers block a
@@ -38,8 +50,8 @@ export default function RequestForm({ offer: rendered }: { offer: boolean }) {
     }
     setState({ busy: true });
     try {
-      const { id } = await postJson<{ id: string }>("/api/custom-request", input);
-      const url = whatsappUrl(WHATSAPP_NUMBER, requestMessage(id, input, offerOn()));
+      const { id, ref } = await postJson<{ id: string; ref?: string | null }>("/api/custom-request", { ...input, ref: currentRef() });
+      const url = whatsappUrl(WHATSAPP_NUMBER, requestMessage(id, input, offerOn(), ref));
       setSent({ id, url });
       window.location.assign(url);
     } catch (err) {

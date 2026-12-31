@@ -1,5 +1,6 @@
 import { BUDGETS, OCCASIONS, OFFER, STYLES, normalizePhone } from "@/lib/engagement";
-import { insertRequest, ipHash, overLimit, tooMany } from "@/lib/server/engagement";
+import { cleanCode } from "@/lib/referral";
+import { findReferrer, insertRequest, ipHash, overLimit, tooMany } from "@/lib/server/engagement";
 import { badRequest, str } from "@/lib/server/validate";
 
 /** Public: a custom wallpaper request. Saved here first, so it isn't lost if the WhatsApp message is never sent. */
@@ -24,9 +25,11 @@ export async function POST(request: Request) {
 
   const hash = ipHash(request);
   if (await overLimit("custom_requests", hash)) return tooMany();
+  const referrer = await findReferrer(cleanCode(b.ref));
   const id = await insertRequest(
     { name, whatsapp, phoneModel, idea, occasion: b.occasion, style: b.style, budget: b.budget },
     hash,
+    referrer?.id ?? null,
   );
-  return Response.json({ id });
+  return Response.json({ id, ref: referrer?.code ?? null });
 }
