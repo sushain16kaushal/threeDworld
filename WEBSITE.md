@@ -110,6 +110,16 @@ login, so whoever has the address can open them. Delete the customer's photos fr
 
 (Or `npm run packs:upload -- <id>` for a pack already in `public/packs/`.)
 
+**Changed a `config.json`?** Push it to `main`: [sync-configs.yml](.github/workflows/sync-configs.yml) runs the tests, waits until the
+site is deployed and saves the change there, through the admin API. It sends only the values that changed since its last successful run, so
+what was tuned in the dashboard stays. Where both changed the same value, the repo wins (the run shows a warning).
+
+- **Setup, once:** GitHub > Settings > Secrets and variables > Actions > New repository secret: `JWT_SECRET`, the same as on Vercel.
+  Change it in both places.
+- **Failed?** Nothing is lost: fix the cause and press **Re-run jobs**, or push again. The next run sends what's still missing.
+- **By hand:** Actions > Sync wallpaper configs > Run workflow. With wallpaper ids it sends their whole `config.json`, over the dashboard's.
+- It doesn't add wallpapers or upload images: that's still `npm run packs:upload`.
+
 **Background layer** (`bg.webp`, `npm run bg`): lets a wallpaper move further without streaks
 next to near objects. The dashboard upload can't make one (it needs the local model), so:
 

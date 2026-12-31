@@ -1,0 +1,67 @@
+# Puts changed public/packs/<id>/config.json files on the website (scripts/site/sync-configs.mjs).
+# Needs the repository secret JWT_SECRET, the same as on Vercel. See "New wallpapers" in WEBSITE.md.
+name: Sync wallpaper configs
+
+on:
+  push:
+    branches: [main]
+    paths: ["public/packs/*/config.json"]
+  workflow_dispatch:
+    inputs:
+      packs:
+        description: "Ids (water-wave,kanha-ji) whose whole config.json replaces the site's. Empty: only what changed."
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+# A newer push takes over: it starts from the last run that succeeded, so it also sends what this one hadn't.
+concurrency:
+  group: sync-configs
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  sync:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Find the last synced commit
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          usable() { [ -n "$1" ] && git merge-base --is-ancestor "$1" HEAD 2>/dev/null; }
+          base=$(gh run list --workflow sync-configs.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          usable "$base" || base=$BEFORE
+          usable "$base" || base=$(git rev-parse HEAD)
+          echo "Since $base"
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: Sync
+        env:
+          SITE_URL: https://auradepth.me
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          BASE: ${{ steps.base.outputs.sha }}
+          PACKS: ${{ inputs.packs }}
+        run: node scripts/site/sync-configs.mjs --base "$BASE" --packs "$PACKS"
