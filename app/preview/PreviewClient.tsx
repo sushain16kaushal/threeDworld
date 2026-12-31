@@ -129,6 +129,32 @@ const toExportJson = (c: WallpaperConfig) =>
       starRain: +c.starRain.toFixed(2),
       curlAt: c.curlAt.map((v) => +v.toFixed(3)),
       crestAt: c.crestAt.map((v) => +v.toFixed(3)),
+      accretion: +c.accretion.toFixed(2),
+      infall: +c.infall.toFixed(2),
+      jets: +c.jets.toFixed(2),
+      cockpit: +c.cockpit.toFixed(2),
+      warp: +c.warp.toFixed(2),
+      cityLights: +c.cityLights.toFixed(2),
+      nightLights: +c.nightLights.toFixed(2),
+      planetGlow: +c.planetGlow.toFixed(2),
+      supernova: +c.supernova.toFixed(2),
+      crystalBreath: +c.crystalBreath.toFixed(2),
+      crystalPulse: +c.crystalPulse.toFixed(2),
+      aurora: +c.aurora.toFixed(2),
+      ringFlow: +c.ringFlow.toFixed(2),
+      ringPulse: +c.ringPulse.toFixed(2),
+      ringSize: +c.ringSize.toFixed(2),
+      meteors: +c.meteors.toFixed(2),
+      planetBig: c.planetBig.map((v) => +v.toFixed(3)),
+      planetMid: c.planetMid.map((v) => +v.toFixed(3)),
+      planetSmall: c.planetSmall.map((v) => +v.toFixed(3)),
+      crystalAt: c.crystalAt.map((v) => +v.toFixed(3)),
+      visorAt: c.visorAt.map((v) => +v.toFixed(3)),
+      holeArea: c.holeArea.map((v) => +v.toFixed(3)),
+      radarArea: c.radarArea.map((v) => +v.toFixed(3)),
+      globeArea: c.globeArea.map((v) => +v.toFixed(3)),
+      stormAt: c.stormAt.map((v) => +v.toFixed(3)),
+      homeAt: c.homeAt.map((v) => +v.toFixed(3)),
       horizon: +c.horizon.toFixed(3),
       wipeDepth: +c.wipeDepth.toFixed(2),
       wipeRefreezeSec: +c.wipeRefreezeSec.toFixed(2),
@@ -249,6 +275,21 @@ type EffectKey =
   | "dolphin"
   | "bloodMoon"
   | "starRain"
+  | "accretion"
+  | "infall"
+  | "jets"
+  | "cockpit"
+  | "warp"
+  | "cityLights"
+  | "nightLights"
+  | "planetGlow"
+  | "supernova"
+  | "crystalBreath"
+  | "crystalPulse"
+  | "aurora"
+  | "ringFlow"
+  | "ringPulse"
+  | "meteors"
   | "fireflies"
   | "stars";
 
@@ -280,15 +321,20 @@ const ANIMATED: EffectKey[] = [
   "skyLanterns",
   "starHeart",
   "villageLights",
+  "accretion",
+  "cockpit",
+  "nightLights",
+  "crystalBreath",
+  "ringFlow",
   "fireflies",
   "stars",
 ];
 const ANIMATED_OFF = Object.fromEntries(ANIMATED.map((k) => [k, 0])) as Partial<WallpaperConfig>;
 
 /** Where an effect happens, drawn on the crop map: a box, or a point for the flare. */
-type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "lakeArea" | PointKey;
-type PointKey = "flareAt" | "smokeAt" | "heartAt" | "treeAt" | "curlAt" | "crestAt";
-const POINTS: readonly string[] = ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt"] satisfies PointKey[];
+type PlaceKey = "spinArea" | "fallArea" | "glassArea" | "windArea" | "frostArea" | "clockArea" | "mistArea" | "powerArea" | "lanternArea" | "puddleArea" | "carArea" | "steamArea" | "hazeArea" | "lakeArea" | "holeArea" | "radarArea" | "globeArea" | "planetBig" | "planetMid" | "planetSmall" | PointKey;
+type PointKey = "flareAt" | "smokeAt" | "heartAt" | "treeAt" | "curlAt" | "crestAt" | "homeAt" | "stormAt" | "crystalAt" | "visorAt";
+const POINTS: readonly string[] = ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt", "homeAt", "stormAt", "crystalAt", "visorAt"] satisfies PointKey[];
 /** The places that are a point, not a box. */
 const isPoint = (k: string): k is PointKey => POINTS.includes(k);
 type MapMode = "focus" | "subject" | PlaceKey;
@@ -316,6 +362,16 @@ const PLACES: Record<PlaceKey, { effect: EffectKey; button: string; hint: string
   smokeAt: { effect: "smoke", button: "Place chimney", hint: "Click the top of the chimney." },
   curlAt: { effect: "waveSurge", button: "Place hollow", hint: "Click the middle of the hollow under the curling wave." },
   crestAt: { effect: "waveSurge", button: "Place tip", hint: "Click the tip of the wave's lip, where the spray flies off." },
+  holeArea: { effect: "jets", button: "Draw hole", hint: "Drag a box right around the black disc, without the glow." },
+  radarArea: { effect: "cockpit", button: "Draw radar", hint: "Drag a box around the round radar screen." },
+  stormAt: { effect: "cockpit", button: "Place storm", hint: "Click the middle of the storm the lightning is in." },
+  globeArea: { effect: "cityLights", button: "Draw planet", hint: "Drag a box right around the planet, without its glow." },
+  homeAt: { effect: "cityLights", button: "Place home", hint: "Click where the city lights start." },
+  planetBig: { effect: "planetGlow", button: "Draw planet 1", hint: "Drag a box right around the biggest planet." },
+  planetMid: { effect: "planetGlow", button: "Draw planet 2", hint: "Drag a box right around the next planet." },
+  planetSmall: { effect: "planetGlow", button: "Draw planet 3", hint: "Drag a box right around the smallest planet." },
+  crystalAt: { effect: "aurora", button: "Place tip", hint: "Click the tip of the biggest crystal, where the beam starts." },
+  visorAt: { effect: "meteors", button: "Place visor", hint: "Click what mirrors the meteors, like a helmet's visor." },
   flareAt: { effect: "flare", button: "Place light", hint: "Click the sun or moon the flare comes from." },
 };
 
@@ -379,17 +435,33 @@ const EFFECTS: { key: EffectKey; label: string; help: string }[] = [
   { key: "dolphin", label: "Dolphin", help: "Tap the water: a glowing dolphin leaps out of it. Uses the horizon. Tap delay offset 0" },
   { key: "bloodMoon", label: "Blood moon", help: "Hold the moon (Place light): it and the scene turn red; let go: slowly back over the tap duration. Tap delay offset 0" },
   { key: "starRain", label: "Star rain", help: "Swipe over the sky: stars fall that way and light up the water. Uses the horizon. Tap delay offset 0" },
+  { key: "accretion", label: "Living disk", help: "The disk (Draw disk) breathes, and hot clumps go round in it" },
+  { key: "infall", label: "Falling asteroid", help: "Tap: an asteroid spirals into the black hole (Draw hole). Tap delay offset 0, wipe width at least 0.065" },
+  { key: "jets", label: "Energy jets", help: "Hold: the black hole (Draw hole) pulls the sky in; let go: jets shoot out of its poles. Tap delay offset 0, tap duration 4.5" },
+  { key: "cockpit", label: "Cockpit", help: "The console's graphs jump, the radar (Draw radar) sweeps, lightning flashes in the storm (Place storm)" },
+  { key: "warp", label: "Warp jump", help: "Tap or hold the console (below the top of Draw power): a jump through space. Tap delay offset 0, tap duration 4.5" },
+  { key: "cityLights", label: "City lights", help: "Tap the planet (Draw planet): night falls from Place home and its cities light up. Tap delay offset 0, tap duration 4.5" },
+  { key: "nightLights", label: "Night lights", help: "City lights on the planet below the horizon twinkle" },
+  { key: "planetGlow", label: "Planet glow", help: "Tap a planet (Draw planet 1, 2, 3): the air around it lights up. Tap below the horizon: its cities do. Tap delay offset 0" },
+  { key: "supernova", label: "Supernova", help: "Tap the open sky: a small star explodes. Hold: a supernova. Tap delay offset 0, tap duration 4.5, wipe width at least 0.065" },
+  { key: "crystalBreath", label: "Living crystals", help: "Glowing crystals brighten and dim, each in its own time" },
+  { key: "crystalPulse", label: "Crystal pulse", help: "Tap: light runs from the finger from crystal to crystal. Tap delay offset 0" },
+  { key: "aurora", label: "Aurora", help: "Hold: the crystals charge; let go: a beam (Place tip) opens an aurora above the horizon. Tap delay offset 0, tap duration 5" },
+  { key: "ringFlow", label: "Ring flow", help: "A planet's rings go round and glint. Draw disk = their inner edge, then set its angle and the ring size" },
+  { key: "ringPulse", label: "Ring pulse", help: "Tap the planet (Draw planet) or its rings: light runs round them. Tap delay offset 0" },
+  { key: "meteors", label: "Meteors", help: "Tap the sky: a meteor. Swipe: some, that way. Hold: a shower, mirrored at Place visor. Uses the horizon. Tap delay offset 0" },
   { key: "fireflies", label: "Fireflies", help: "Glowing dots wander and blink, brighter in the shadows" },
   { key: "stars", label: "Stars", help: "Stars in the dark sky twinkle, and a shooting star crosses every 8 s" },
 ];
 
 /** Settings of the touch channels, shown while an effect uses that channel (null: with Tap ripples). */
 const TUNING: {
-  key: "tapRippleFlat" | "wipeDepth" | "wipeRefreezeSec" | "wipeRadius" | "burstDepth" | "burstRiseSec" | "burstLifeSec" | "touchDepth";
+  key: "tapRippleFlat" | "ringSize" | "wipeDepth" | "wipeRefreezeSec" | "wipeRadius" | "burstDepth" | "burstRiseSec" | "burstLifeSec" | "touchDepth";
   channel: "wipeKeys" | "burstKeys" | "touchKeys" | null;
   label: string; help: string; min: number; max: number; step: number; digits: number;
 }[] = [
   { key: "tapRippleFlat", channel: null, label: "Ripple flatness", help: "0 = round rings, 1 = flat, like water seen from low down", min: 0, max: 1, step: 0.05, digits: 2 },
+  { key: "ringSize", channel: null, label: "Ring size", help: "Outer edge of a planet's rings, as a multiple of the disk box (their inner edge)", min: 1, max: 4, step: 0.05, digits: 2 },
   { key: "burstDepth", channel: "burstKeys", label: "Tap depth", help: "The layer a tap's effect is on: what's nearer hides it. Leave at 0.02 with Fireworks", min: 0, max: 1, step: 0.01, digits: 2 },
   { key: "burstRiseSec", channel: "burstKeys", label: "Tap delay offset", help: "0 for every tap effect, 0.7 for Fireworks", min: 0, max: 0.7, step: 0.1, digits: 1 },
   { key: "burstLifeSec", channel: "burstKeys", label: "Tap duration", help: "Seconds a tap's effect lasts. Leave at 2.4 with Fireworks", min: 0.5, max: 5, step: 0.1, digits: 1 },
@@ -1045,7 +1117,7 @@ export default function PreviewClient({
                   onChange={(snowFront) => updateConfig({ snowFront })}
                 />
               )}
-              {TUNING.filter((t) => t.channel === null ? config.tapRipple > 0 : uses(config, t.channel)).map((t) => (
+              {TUNING.filter((t) => t.key === "ringSize" ? config.ringFlow + config.ringPulse > 0 : t.channel === null ? config.tapRipple > 0 : uses(config, t.channel)).map((t) => (
                 <Slider
                   key={t.key}
                   label={t.label}

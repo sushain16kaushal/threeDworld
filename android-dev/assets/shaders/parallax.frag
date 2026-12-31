@@ -143,6 +143,24 @@
 //   uBloodMoon  config.json "bloodMoon":  holding the moon at uFlareAt (uBursts) turns it, and then the whole scene, red
 //   uStarRain   config.json "starRain":   a swipe over the sky (uBursts, its direction from uWipe): stars fall that way
 //               and light up the water where they land. Needs uHorizon
+//   uAccretion  config.json "accretion":  the disk in uSpinArea breathes, hot clumps go round in it
+//   uInfall     config.json "infall":     a tap (uBursts) drops an asteroid that spirals into the hole in uHoleArea
+//   uJets       config.json "jets":       holding (uBursts) makes that hole pull the sky in; let go, jets shoot out of its poles
+//   uHoleArea   config.json "holeArea" [x0, y0, x1, y1]: the black disc, as centre and radii like uSpinArea
+//   uCockpit    config.json "cockpit":    a spaceship's screens at work, a radar in uRadarArea, lightning at uStormAt
+//   uWarp       config.json "warp":       holding the console (uPowerArea) or a tap on it (uBursts): a jump through space
+//   uCityLights config.json "cityLights": a tap on the planet in uGlobeArea (uBursts): night falls from uHomeAt, its cities light up
+//   uGlobeArea, uRadarArea  config.json [x0, y0, x1, y1], as centre and radii like uSpinArea
+//   uHomeAt, uStormAt       config.json [x, y] in texture UV (x, 1.0 - y)
+//   uNightLights, uPlanetGlow, uSupernova   config.json, same names: twinkling cities on the planet below uHorizon; a tap on a planet
+//               (uPlanetBig, uPlanetMid, uPlanetSmall) lights up its air; a tap or a hold on the sky makes a star explode
+//   uCrystalBreath, uCrystalPulse, uAurora   config.json, same names: crystals glow by themselves; a tap sends light from one to the
+//               next; after a hold, a beam from uCrystalAt opens an aurora above uHorizon
+//   uRingFlow, uRingPulse, uMeteors   config.json, same names: the rings of the planet in uGlobeArea go round (uSpinArea and uSpinAngle
+//               = their inner edge, uRingSize = the outer one, times that); a tap lights them up; meteors above uHorizon, seen in uVisorAt
+//   uPlanetBig, uPlanetMid, uPlanetSmall   config.json [x0, y0, x1, y1], as centre and radii like uSpinArea
+//   uCrystalAt, uVisorAt    config.json [x, y] in texture UV (x, 1.0 - y)
+//   uWipeRefreezeSec        config.json: how long a stroke in uWipe takes to fade. Tells a drag from a hold (dragged)
 //   uCurlAt, uCrestAt   config.json [x, y] in texture UV (x, 1.0 - y): the middle of the wave's hollow, and the tip of its lip
 //   uDayNight   config.json "dayNight":   a swipe turns a sunset picture into day or night. Its sun is at uFlareAt
 //   uHorizon    config.json "horizon":    where the sky ends, from the top (0..1)
@@ -282,6 +300,33 @@ uniform float uBloodMoon;
 uniform float uStarRain;
 uniform vec2 uCurlAt;
 uniform vec2 uCrestAt;
+uniform float uWipeRefreezeSec;
+uniform float uAccretion;
+uniform float uInfall;
+uniform float uJets;
+uniform vec4 uHoleArea;
+uniform float uCockpit;
+uniform float uWarp;
+uniform float uCityLights;
+uniform vec4 uGlobeArea;
+uniform vec4 uRadarArea;
+uniform vec2 uHomeAt;
+uniform vec2 uStormAt;
+uniform float uNightLights;
+uniform float uPlanetGlow;
+uniform float uSupernova;
+uniform vec4 uPlanetBig;
+uniform vec4 uPlanetMid;
+uniform vec4 uPlanetSmall;
+uniform float uCrystalBreath;
+uniform float uCrystalPulse;
+uniform float uAurora;
+uniform vec2 uCrystalAt;
+uniform float uRingFlow;
+uniform float uRingPulse;
+uniform float uRingSize;
+uniform float uMeteors;
+uniform vec2 uVisorAt;
 uniform float uStress;
 
 varying vec2 vUv; // 0..1 across the screen, (0,0) = bottom-left
@@ -1607,7 +1652,7 @@ float surgePower(vec4 b) {
 
 // Which way the swipe that ended at `at` went. The wiped trail is fresher the nearer it is to its end, so the
 // freshest spot on a circle around that is where the finger came from. A tap has no trail: down to the left.
-vec2 swipeWay(vec2 at) {
+vec2 strokeWay(vec2 at) {
   vec2 sum = vec2(0.0);
   for (int i = 0; i < 12; i++) {
     float turn = float(i) * 0.5236;
@@ -1616,7 +1661,10 @@ vec2 swipeWay(vec2 at) {
     sum -= o * exp(20.0 * (w - 1.0)) * step(0.02, w);
   }
   float size = length(sum);
-  vec2 way = size > 0.0 ? sum / size : vec2(-0.6, -0.8);
+  return size > 0.0 ? sum / size : vec2(-0.6, -0.8);
+}
+vec2 swipeWay(vec2 at) {
+  vec2 way = strokeWay(at);
   return normalize(vec2(way.x, min(way.y, -1.1))); // they fall, whichever way it went
 }
 // What each burst is, worked out once for all the effects here: x = how much of a full hold, y = 1 on the moon,
@@ -2505,6 +2553,580 @@ vec3 timeOfDay(vec3 sunset, vec3 color, vec2 ground, vec2 at, vec2 far, float op
   return mix(sunset, mix(land, air, sky), start);
 }
 
+// ---- Space (uAccretion, uInfall, uJets, uCockpit, uWarp, uCityLights) ----
+// Only the general inputs: uBursts, and uWipe to tell a drag from a tap or a hold.
+
+// What the bursts add up to, worked out once: how far a hold is charged (0..1), seconds since the last one was
+// let go, and how strong that one was (0 = none).
+vec3 surge = vec3(0.0, 99.0, 0.0);
+float spaceTap[4];     // 1 = this burst is a tap
+float diskHeat = 0.0;  // the disk flaring up as it swallows something
+float clearGlass = 0.0; // how far the steam on the window gives way
+
+// A drag ends in a burst too. It was one if the stroke through a circle around it was drawn while that finger
+// was down. (Needs a wipeRadius of 0.065 or more, or the stroke can pass between the points.)
+const float HOLD_SECONDS = 1.5; // burstChargeMs
+bool dragged(vec4 b) {
+  float fresh = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float turn = float(i) * 0.5236;
+    fresh = max(fresh, texture2D(uWipe, b.xy + 0.14 * vec2(cos(turn), sin(turn) / TALL)).r);
+  }
+  if (fresh <= 0.0) return false;
+  float since = max(b.z - uBurstRiseSec, 0.0);
+  float held = HOLD_SECONDS * clamp(b.z < 0.0 ? (-b.z - 0.05) / 0.95 : (b.w - 0.7) / 1.3, 0.0, 1.0);
+  float age = (1.0 - fresh) * uWipeRefreezeSec;
+  return age < since + held + 0.12 && age > since - 0.15;
+}
+
+void sortSpace() {
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    spaceTap[i] = 0.0;
+    if (b.w <= 0.0) continue;
+    if (dragged(b)) continue;
+    float power = surgePower(b);
+    float gone = b.z < 0.0 ? 0.0 : 1.0;
+    if (uWarp + uCityLights > 0.0) {
+      // The console starts the engines, a tap too. Anywhere else is the view outside.
+      if (b.y > uPowerArea.w) {
+        spaceTap[i] = gone;
+        continue;
+      }
+      power = max(power, 0.5 * gone);
+    } else {
+      spaceTap[i] = gone * step(power, 0.0);
+    }
+    if (gone < 0.5) {
+      surge.x = max(surge.x, power);
+    } else if (power > 0.0 && b.z - uBurstRiseSec < surge.y) {
+      surge.y = b.z - uBurstRiseSec;
+      surge.z = power;
+    }
+  }
+}
+// The charge, dying away quickly once let go.
+float surgeHold() {
+  return max(surge.x, surge.z * exp(-7.0 * surge.y));
+}
+
+// The hole pulls the sky in while it charges; let go, a wave of bent space runs outwards. `p` = the point on the
+// hole's layer. Returns the shift in UV.
+const float HOLE_DEPTH = 0.08;
+vec2 holeShift(vec2 p) {
+  vec2 d = (p - uHoleArea.xy) * vec2(1.0, TALL);
+  float r = length(d);
+  float R = uHoleArea.z;
+  vec2 n = d / max(r, 0.001);
+  float pull = 0.05 * surgeHold() * smoothstep(0.9 * R, 1.6 * R, r) * exp(-1.5 * max(r - R, 0.0));
+  float x = r - R - 1.1 * surge.y;
+  float wave = 0.04 * surge.z * exp(-120.0 * x * x - 1.6 * surge.y) * smoothstep(0.0, 0.1, surge.y);
+  return (n * (pull - wave) + vec2(n.y, -n.x) * pull) * vec2(1.0, 1.0 / TALL) * uJets;
+}
+
+// Where something falling in is, from the hole's middle: round and round with the disk, ever faster and flatter.
+// `from` = where it started, u = 0..1 on its way.
+vec2 fallPath(vec2 from, float u) {
+  vec2 q = rotate(from, -uSpinAngle);
+  float R = uHoleArea.z;
+  float r = mix(max(length(q), 1.15 * R), 0.7 * R, u * u);
+  float a = atan(q.y, q.x + 0.0001) + 1.2 * u + 6.5 * u * u * u;
+  return rotate(vec2(cos(a), sin(a) * mix(1.0, 0.4, smoothstep(0.0, 0.8, u))) * r, uSpinAngle);
+}
+// Asteroids from taps: each spirals in, glowing hotter, is drawn out long, and flares up the disk.
+const float INFALL_SECONDS = 2.4;
+vec3 infall(vec3 color, vec2 d, float open) {
+  float R = uHoleArea.z;
+  float r = length(d);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = b.z - uBurstRiseSec;
+    if (spaceTap[i] < 0.5 || t <= 0.0) continue;
+    float seed = fract(b.x * 7.3 + b.y * 3.7);
+    vec2 from = (b.xy - uHoleArea.xy) * vec2(1.0, TALL);
+    float u = t / INFALL_SECONDS;
+    if (u < 1.0) {
+      vec2 at = fallPath(from, u);
+      vec2 next = fallPath(from, u + 0.01) - at;
+      vec2 way = next / max(length(next), 0.00001);
+      // The far side of its way round is behind the hole.
+      float seen = 1.0 - step(0.0, rotate(d, -uSpinAngle).y) * (1.0 - smoothstep(0.95 * R, R, r)) * smoothstep(0.3, 0.5, u);
+      seen *= open * smoothstep(0.0, 0.05, t);
+      // Its tail: where it just was.
+      float tail = 0.0;
+      vec2 last = at;
+      for (int j = 1; j <= 9; j++) {
+        float back = float(j) / 9.0;
+        vec2 was = fallPath(from, max(u - 0.17 * back, 0.0)) + vec2(0.00001 * float(j), 0.0); // (never the same point twice)
+        float far = limb(d, last, was);
+        tail = max(tail, (exp(-far * far * 26000.0) + 0.35 * exp(-far * far * 2600.0)) * (1.0 - back));
+        last = was;
+      }
+      color += mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.8, 0.5), u) * tail * (0.12 + 1.1 * u) * seen;
+      // The rock.
+      float stretch = 1.0 + 3.0 * u * u * u;
+      vec2 q = d - at;
+      q = vec2(dot(q, way), dot(q, vec2(-way.y, way.x))) / (0.024 * (1.0 - 0.5 * u) * vec2(stretch, 1.0 / sqrt(stretch)));
+      float edge = length(q) + (noise(q * 1.7 + seed * 40.0) - 0.5) * 0.6;
+      float lit = clamp(dot(d - at, -at) / (0.024 * max(length(at), 0.001)), 0.0, 1.0); // the side facing the disk
+      vec3 rock = vec3(0.2, 0.16, 0.14) * (0.4 + noise(q * 3.0 + seed * 20.0)) + vec3(1.0, 0.5, 0.16) * lit * 0.8;
+      color = mix(color, mix(rock, vec3(1.25, 0.9, 0.5), u * u), (1.0 - smoothstep(0.85, 1.05, edge)) * seen);
+    } else {
+      // Swallowed: the rim flashes and a faint ring runs outwards.
+      float a = t - INFALL_SECONDS;
+      float level = smoothstep(0.0, 0.08, a) * exp(-2.2 * a);
+      diskHeat += level;
+      float rim = r - 1.04 * R;
+      float ring = r - R - 0.7 * a;
+      color += (vec3(1.0, 0.78, 0.45) * exp(-rim * rim * 7000.0) * 0.8 + vec3(1.0, 0.5, 0.2) * exp(-ring * ring * 700.0) * 0.22) * level * open;
+    }
+  }
+  return color;
+}
+
+// Two jets out of the hole's poles, square to the disk. `d` = from its middle.
+vec3 holeJets(vec3 color, vec2 d, float open) {
+  float hold = surgeHold();
+  float t = surge.y;
+  float R = uHoleArea.z;
+  float r = length(d);
+  vec2 axis = vec2(-sin(uSpinAngle), cos(uSpinAngle));
+  float along = dot(d, axis);
+  float far = abs(along);
+  float across = dot(d, vec2(axis.y, -axis.x));
+  // Charging: the sky darkens, the poles kindle.
+  color *= 1.0 - 0.35 * hold * smoothstep(R, 2.5 * R, r) * open;
+  float pole = far - R;
+  color += vec3(0.5, 0.7, 1.0) * exp(-across * across * 1100.0 - pole * pole * 260.0) * hold * 0.9 * open;
+  if (surge.z <= 0.0) return color;
+
+  float level = surge.z * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.5 * uBurstLifeSec, 0.92 * uBurstLifeSec, t));
+  float front = 0.8 * R + 1.5 * (1.0 - exp(-2.6 * t));
+  float on = (1.0 - smoothstep(front - 0.14, front, far)) * smoothstep(0.8 * R, 1.15 * R, far) * exp(-0.8 * far);
+  float w = 0.014 + 0.055 * max(far - 0.8 * R, 0.0);
+  float c = across / w;
+  // Plasma racing outwards, and two strands wound around it.
+  float flow = noise(vec2(c * 1.4 + step(0.0, along) * 9.0, far * 10.0 - t * 11.0));
+  float coil = 0.95 * sin(far * 24.0 - t * 13.0);
+  float strands = exp(-(c - coil) * (c - coil) * 26.0) + exp(-(c + coil) * (c + coil) * 26.0);
+  vec3 jet = vec3(0.88, 0.94, 1.0) * exp(-c * c * 9.0) * 1.3
+           + vec3(0.32, 0.45, 1.0) * exp(-c * c) * (0.3 + 0.9 * flow)
+           + vec3(0.7, 0.42, 1.0) * strands * 0.4;
+  color += jet * on * level * open;
+  // Letting go: a flash round the rim, and the wave of bent space catches the light.
+  float rim = r - R;
+  float ring = rim - 1.1 * t;
+  color += vec3(0.6, 0.75, 1.0) * exp(-rim * rim * 200.0) * surge.z * exp(-4.5 * t) * smoothstep(0.0, 0.06, t) * 0.6 * open;
+  color += vec3(0.4, 0.55, 1.0) * exp(-ring * ring * 900.0 - 1.8 * t) * surge.z * 0.35 * open;
+  // Rocks in front catch the jets' blue light.
+  return color + color * vec3(0.45, 0.75, 1.6) * level * exp(-1.2 * abs(across)) * (1.0 - open);
+}
+
+// The disk breathes and hot clumps go round in it, turning the way uSpin does.
+vec3 accretion(vec3 color, vec2 uv, float luma) {
+  vec2 d = toDisk(uv);
+  float body = (1.0 - smoothstep(0.9, 1.2, length(d))) * smoothstep(0.12, 0.5, luma);
+  float hot = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 q = d - rotate(vec2(0.92 - 0.17 * fi, 0.0), uTime * (0.5 + 0.2 * fi) + fi * 2.1);
+    hot += exp(-dot(q, q) * 10.0);
+  }
+  float breath = 0.5 + 0.5 * sin(uTime * 0.7) * sin(uTime * 0.43 + 1.0);
+  return color + color * body * (0.5 * hot + 0.15 * breath) * uAccretion;
+}
+
+// ---- The window of a spaceship ----
+// What's outside: farther than the frame, above the console.
+float outsideShip(vec2 uv, float depth) {
+  return (1.0 - smoothstep(0.3, 0.42, depth)) * step(uPowerArea.w, uv.y);
+}
+
+// The console at work, and lightning in the storm down there.
+vec3 cockpit(vec3 color, vec2 uv, float depth, float luma) {
+  float cyan = smoothstep(0.08, 0.35, color.b - color.r);
+  vec2 q = (uv - uRadarArea.xy) / max(uRadarArea.zw, 0.001);
+  float r = length(q);
+  // Graphs on the screens beside the radar jump.
+  float screens = step(abs(q.y), 1.0) * smoothstep(1.7, 1.9, abs(q.x));
+  color *= 1.0 + cyan * screens * (noise(vec2(floor(uv.x * 170.0) * 0.7, uTime * 3.0)) - 0.45) * 0.9 * uCockpit;
+  if (r < 1.0) {
+    // The radar's sweep, clockwise, and what it finds.
+    float lag = fract(atan(q.y, q.x + 0.0001) / 6.28318 + 0.25 * uTime);
+    float light = exp(-6.0 * lag) * 0.4 * (1.0 - smoothstep(0.9, 1.0, r));
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      vec2 at = rotate(vec2(0.4 + 0.18 * fi, 0.0), 1.0 + 2.3 * fi);
+      vec2 f = q - at;
+      light += exp(-dot(f, f) * 260.0) * exp(-4.0 * fract(atan(at.y, at.x) / 6.28318 + 0.25 * uTime)) * 1.2;
+    }
+    color += vec3(0.25, 0.85, 1.0) * light * uCockpit;
+  }
+  float slot = floor(uTime / 2.7);
+  float since = uTime - slot * 2.7;
+  vec2 f = (uv - uStormAt - 0.12 * (vec2(hash(vec2(slot, 2.0)), hash(vec2(slot, 5.0))) - 0.5)) * vec2(1.0, TALL);
+  float bolt = exp(-8.0 * since) * (0.6 + 0.4 * sin(since * 60.0)) * exp(-dot(f, f) * 420.0);
+  return color + vec3(0.7, 0.8, 1.0) * bolt * (0.15 + smoothstep(0.2, 0.6, luma)) * outsideShip(uv, depth) * uCockpit;
+}
+
+// Tap the planet: night spreads over it from uHomeAt and its cities light up, then day comes back the same way.
+vec3 cityLights(vec3 color, vec2 uv, float depth, float luma) {
+  float night = 0.0;
+  float edge = 0.0;
+  float r = length((uv - uHomeAt) * vec2(1.0, TALL));
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = b.z - uBurstRiseSec;
+    if (spaceTap[i] < 0.5 || t <= 0.0 || length((b.xy - uGlobeArea.xy) / max(uGlobeArea.zw, 0.001)) > 1.05) continue;
+    float out1 = 0.55 * t - r;
+    float back = 0.55 * (t - uBurstLifeSec + 1.8) - r;
+    float end = 1.0 - smoothstep(uBurstLifeSec - 0.3, uBurstLifeSec, t);
+    night = max(night, smoothstep(0.0, 0.12, out1) * (1.0 - smoothstep(0.0, 0.12, back)) * end);
+    edge = max(edge, (exp(-out1 * out1 * 1500.0) + 0.6 * exp(-back * back * 1500.0) * step(0.0, back + r)) * end);
+    clearGlass = max(clearGlass, 0.8 * smoothstep(0.0, 0.4, t) * end);
+  }
+  if (night + edge <= 0.0) return color;
+  float globe = (1.0 - smoothstep(0.96, 1.0, length((uv - uGlobeArea.xy) / max(uGlobeArea.zw, 0.001)))) * outsideShip(uv, depth);
+  float around = dot(texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float land = smoothstep(-0.04, 0.06, color.r - color.b) * (1.0 - smoothstep(0.6, 0.8, luma));
+  // The lights in the picture, then towns and the roads between them, more where people live close together.
+  float lights = 1.6 * smoothstep(0.1, 0.35, luma - around) * smoothstep(0.1, 0.3, color.r - color.b);
+  vec2 q = vec2(uv.x, uv.y * TALL);
+  float busy = smoothstep(0.3, 0.7, noise(q * 13.0 + 4.0)) + 0.6 * exp(-r * r * 60.0);
+  vec2 cell = floor(q * 105.0);
+  float h = hash(cell + 17.0);
+  vec2 f = fract(q * 105.0) - 0.3 - 0.4 * vec2(h, hash(cell + 29.0));
+  lights += land * busy * (step(0.45, h) * exp(-dot(f, f) * 22.0) * (0.8 + 0.2 * sin(uTime * (2.0 + 3.0 * h) + h * 40.0))
+                         + 0.4 * (1.0 - smoothstep(0.0, 0.07, abs(noise(q * 34.0) - 0.5))));
+  vec3 dark = color * vec3(0.22, 0.28, 0.45) + vec3(1.0, 0.72, 0.32) * lights;
+  color = mix(color, dark, night * globe * uCityLights);
+  return color + vec3(1.0, 0.8, 0.45) * edge * globe * 0.35 * uCityLights;
+}
+
+// Hold the console, let go: a jump through space. The planet rushes past; at the end it comes up again from afar.
+// `g` = the point on the planet's layer.
+vec3 warpDrive(vec3 color, vec2 uv, vec2 g, float depth) {
+  float hold = surgeHold();
+  float view = outsideShip(uv, depth);
+  vec2 d = (g - uGlobeArea.xy) * vec2(1.0, TALL);
+  float r = length(d);
+  float over = 0.0;
+  if (surge.x > 0.0) {
+    // Charging: rings of light close in.
+    float ring = r - 0.6 * (1.0 - fract(uTime * 0.9));
+    color += vec3(0.35, 0.65, 1.0) * exp(-ring * ring * 500.0) * surge.x * 0.3 * view * uWarp;
+  }
+  if (surge.z > 0.0) {
+    const float LEAVE = 0.45;
+    const float ARRIVE = 1.1;
+    float t = surge.y;
+    float there = LEAVE + 2.6 * surge.z; // when it arrives
+    float a = clamp((t - there) / ARRIVE, 0.0, 1.0);
+    over = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, a));
+    float near = smoothstep(0.0, LEAVE, t);
+    float size = t < there ? mix(1.0, 0.25, near * near) : exp(3.7 * pow(1.0 - a, 2.5));
+    vec2 q = (g - uGlobeArea.xy) / max(uGlobeArea.zw, 0.001) * size;
+    float len = length(q);
+    vec3 globe = texture2D(uImage, uGlobeArea.xy + q * min(1.0, 1.15 / max(len, 0.001)) * uGlobeArea.zw).rgb;
+    float solid = (1.0 - smoothstep(1.0, 1.1, len)) * (t < there ? 1.0 - smoothstep(0.15, LEAVE, t) : smoothstep(0.0, 0.15, a));
+
+    // The tunnel: clouds of light, and stars drawn out into lines.
+    float fast = smoothstep(0.05, LEAVE, t) * (1.0 - smoothstep(0.0, 0.45, a));
+    vec3 space = vec3(0.004, 0.008, 0.025);
+    float cloud = noise(d / max(r, 0.001) * 3.0 + 2.5 * log(r + 0.02) - t * 6.0);
+    space += vec3(0.1, 0.25, 0.75) * cloud * cloud * smoothstep(0.02, 0.5, r) * fast;
+    float turn = atan(d.y, d.x + 0.00001) / 6.28318 + 0.5;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float n = 70.0 + 46.0 * fi;
+      float cell = min(floor(turn * n), n - 1.0);
+      float h = hash(vec2(cell, fi + 3.0));
+      float way = fract(hash(vec2(fi + 8.0, cell)) + t * (0.7 + 0.8 * h));
+      float head = 0.02 + 1.1 * way * way;
+      float tail = head * (1.0 - (0.04 + 0.5 * fast));
+      float side = (turn * n - cell - 0.5) / n * 6.28318 * r / (0.0014 + 0.0035 * way);
+      float line = smoothstep(tail, head, r) * step(r, head) * exp(-side * side);
+      space += mix(vec3(0.55, 0.75, 1.0), vec3(1.0), h) * line * (0.4 + 1.2 * way) * step(0.25, h);
+    }
+    float jump = (t - LEAVE) * 9.0;
+    float land = (t - there) * 9.0;
+    space += vec3(0.7, 0.85, 1.0) * (exp(-r * r * 45.0) * 0.5 * fast + 0.4 * (exp(-jump * jump) + exp(-land * land)) * exp(-r * 2.0));
+    color = mix(color, mix(space, globe, solid), over * view * uWarp);
+    // Its light falls into the ship.
+    color += color * vec3(0.3, 0.6, 1.2) * over * fast * (0.6 + 0.5 * noise(vec2(t * 11.0, uv.x * 3.0))) * (1.0 - view) * uWarp;
+    clearGlass = max(clearGlass, over);
+  }
+  // Red alert: the ship's blue lights turn red and pulse.
+  float alert = max(hold, over) * smoothstep(0.08, 0.35, color.b - color.r) * (1.0 - view) * uWarp;
+  vec3 red = vec3(max(color.g, color.b), 0.2 * color.g, 0.25 * color.r) * (0.8 + 0.3 * sin(uTime * 8.0));
+  return mix(color, red, min(alert, 1.0));
+}
+
+// ---- Deep space (uNightLights, uPlanetGlow, uSupernova, uCrystalBreath, uCrystalPulse, uAurora, uRingFlow, uRingPulse, uMeteors) ----
+vec2 chargeAt = vec2(0.5);  // the finger that charges
+vec2 surgeAt = vec2(0.5);   // where the surge was let go
+float surgeSwipe = 0.0;     // 1 = it was a swipe
+float holdPower[4];         // how much of a full hold each released burst was
+
+bool onArea(vec2 at, vec4 area) {
+  return length((at - area.xy) / (area.zw + 0.025)) < 1.0;
+}
+// On the ringed planet, or its rings.
+bool onRings(vec2 at) {
+  float r = length(toDisk(at));
+  return onArea(at, uGlobeArea) || (r > 0.9 && r < uRingSize * 1.05);
+}
+
+void sortDeep() {
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    spaceTap[i] = 0.0;
+    holdPower[i] = 0.0;
+    if (b.w <= 0.0) continue;
+    bool drag = dragged(b);
+    float power = drag ? 0.0 : surgePower(b);
+    if (b.z < 0.0) {
+      if (power > surge.x) {
+        surge.x = power;
+        chargeAt = b.xy;
+      }
+      continue;
+    }
+    holdPower[i] = power;
+    if (!drag && power <= 0.0) spaceTap[i] = 1.0;
+    if (uMeteors > 0.0) power = drag ? 0.5 : max(power, onRings(b.xy) ? 0.0 : 0.15);
+    // The strongest one counts, of equals the newest: a tap doesn't cut off a shower.
+    float t = b.z - uBurstRiseSec;
+    if (power > 0.0 && t < uBurstLifeSec && (power > surge.z + 0.01 || (power > surge.z - 0.01 && t < surge.y))) {
+      surge = vec3(surge.x, t, power);
+      surgeAt = b.xy;
+      surgeSwipe = drag ? 1.0 : 0.0;
+    }
+  }
+}
+
+// Exploding stars: a small one from a tap on the open sky, a supernova from a hold. `p` = the point on the bursts' layer.
+vec3 supernova(vec3 color, vec2 p, float open) {
+  if (surge.x > 0.0) {
+    // The star collapses: the sky goes dark, light is drawn in.
+    vec2 d = (p - chargeAt) * vec2(1.0, TALL);
+    float r = length(d);
+    float ring = r - 0.4 * (1.0 - fract(uTime * 0.9));
+    color *= 1.0 - 0.55 * surge.x * open;
+    color += (vec3(0.65, 0.75, 1.0) * exp(-ring * ring * 700.0) * 0.25 * smoothstep(0.0, 0.1, r)
+            + vec3(1.0, 0.92, 0.85) * (exp(-r * r * mix(500.0, 5000.0, surge.x)) + 0.25 * exp(-r * 16.0))) * surge.x * open;
+  }
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = b.z - uBurstRiseSec;
+    if (b.w <= 0.0 || t <= 0.0 || spaceTap[i] + holdPower[i] <= 0.0) continue;
+    if (spaceTap[i] > 0.5 && (onArea(b.xy, uPlanetBig) || onArea(b.xy, uPlanetMid) || onArea(b.xy, uPlanetSmall) || b.y < 1.0 - uHorizon)) continue;
+    float power = max(holdPower[i], 0.1);
+    vec2 d = (p - b.xy) * vec2(1.0, TALL);
+    float r = length(d);
+    float seed = fract(b.x * 7.3 + b.y * 3.7) * 10.0;
+    float end = 1.0 - smoothstep(0.5 * uBurstLifeSec, 0.97 * uBurstLifeSec, t);
+    // The shell: torn gas, blue inside, gold, pink outside.
+    float grow = 1.0 - exp(-1.2 * t);
+    float size = 0.005 + mix(0.05, 0.5, power) * grow;
+    float x = (r - size) / (0.012 + 0.26 * size);
+    vec2 way = d / max(r, 0.001);
+    float torn = noise(way * 4.0 + seed + r * 5.0 / (0.2 + size) - grow * 2.0);
+    float fine = noise(d * mix(120.0, 34.0, power) + seed);
+    float gas = exp(-1.4 * x * x) * (0.2 + 1.1 * torn) * (0.5 + 0.9 * fine) + 0.12 * (1.0 - smoothstep(-1.0, 0.0, x)) * fine;
+    vec3 tint = mix(vec3(0.25, 0.75, 1.0), mix(vec3(1.0, 0.75, 0.4), vec3(1.0, 0.3, 0.6), smoothstep(-0.2, 1.0, x)), smoothstep(-1.4, -0.2, x));
+    float shock = r - 1.35 * size;
+    vec3 light = tint * gas * (0.35 + 0.65 * exp(-0.8 * t)) + vec3(0.6, 0.75, 1.0) * exp(-shock * shock * 5000.0) * 0.3 * exp(-1.2 * t);
+    // The flash, and the star left behind.
+    float flash = smoothstep(0.0, 0.06, t) * exp(-4.5 * t);
+    float rays = exp(-abs(d.x) * 13.0 - abs(d.y) * 500.0) + exp(-abs(d.y) * 13.0 - abs(d.x) * 500.0);
+    light += vec3(1.0, 0.95, 0.92) * flash * (exp(-r * mix(45.0, 6.0, power)) * 0.9 + rays * mix(0.4, 1.0, power));
+    light += vec3(0.75, 0.87, 1.0) * exp(-r * r * 12000.0) * (0.75 + 0.25 * sin(uTime * 9.0));
+    color += light * end * smoothstep(0.0, 0.04, t) * open;
+    color += color * vec3(1.1, 0.75, 1.0) * holdPower[i] * smoothstep(0.0, 0.06, t) * exp(-2.0 * t) * 0.8 * (1.0 - open); // the planets catch it
+  }
+  return color;
+}
+
+// The air around a planet lights up. `at` = the tap, `level` = how much is left of it.
+vec3 planetHalo(vec3 color, vec2 base, vec2 k, float depth, vec4 area, vec2 at, float t, float level) {
+  if (!onArea(at, area)) return vec3(0.0);
+  float layer = texture2D(uDepth, area.xy).r;
+  float r = length((base + k * (layer - uFocusDepth) - area.xy) / max(area.zw, 0.001));
+  vec3 own = texture2D(uBlur, area.xy).rgb;
+  own = mix(own / max(max(own.r, max(own.g, own.b)), 0.05), vec3(0.6, 0.8, 1.0), 0.35);
+  float rim = exp(-abs(r - 1.0) * (r > 1.0 ? 5.0 : 9.0));
+  float wave = r - 1.0 - 1.1 * t;
+  vec3 sum = own * (0.75 * rim + 0.35 * exp(-wave * wave * 40.0) * exp(-1.2 * t)) + color * (1.0 - smoothstep(0.95, 1.0, r)) * 0.7;
+  return sum * level * (1.0 - smoothstep(layer + 0.1, layer + 0.2, depth));
+}
+vec3 planetGlow(vec3 color, vec2 uv, vec2 base, vec2 k, float depth, float luma) {
+  vec3 sum = vec3(0.0);
+  float earth = 1.0 - smoothstep(1.0 - uHorizon - 0.01, 1.0 - uHorizon, uv.y);
+  float warm = smoothstep(0.05, 0.25, color.r - color.b) * smoothstep(0.15, 0.45, luma);
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uBursts[i];
+    float t = b.z - uBurstRiseSec;
+    if (spaceTap[i] < 0.5 || t <= 0.0) continue;
+    float level = smoothstep(0.0, 0.2, t) * exp(-1.1 * max(t - 0.3, 0.0)) * (1.0 - smoothstep(0.8 * uBurstLifeSec, uBurstLifeSec, t));
+    if (b.y < 1.0 - uHorizon && !onArea(b.xy, uPlanetBig)) {
+      // The planet below: its cities light up from the finger outwards, and its thin air with them.
+      float x = 0.65 * t - length((base + k * (uBurstDepth - uFocusDepth) - b.xy) * vec2(1.0, TALL));
+      float lit = smoothstep(0.0, 0.1, x) * exp(-1.2 * max(x, 0.0));
+      sum += ((color * 2.2 + vec3(0.5, 0.3, 0.1)) * warm * lit + color * vec3(0.4, 0.6, 1.0) * exp(-x * x * 200.0) * 0.8) * earth * (1.0 - smoothstep(0.7 * uBurstLifeSec, uBurstLifeSec, t));
+    } else {
+      sum += planetHalo(color, base, k, depth, uPlanetBig, b.xy, t, level)
+           + planetHalo(color, base, k, depth, uPlanetMid, b.xy, t, level)
+           + planetHalo(color, base, k, depth, uPlanetSmall, b.xy, t, level);
+    }
+  }
+  return color + sum;
+}
+
+// Glowing crystal: blue to violet and bright, not the sky.
+float crystalMask(vec3 color, float depth) {
+  float low = min(color.r, min(color.g, color.b));
+  return smoothstep(0.35, 0.75, color.b) * smoothstep(0.1, 0.35, color.b - low) * smoothstep(-0.05, 0.1, color.b - color.r)
+       * smoothstep(0.03, 0.06, depth);
+}
+// `p` = the point on the bursts' layer.
+vec3 crystals(vec3 color, vec2 uv, vec2 p, vec2 base, vec2 k, float depth, float luma) {
+  float gem = crystalMask(color, depth);
+  vec3 own = color;
+  if (uCrystalBreath > 0.0) {
+    // Each breathes in its own time.
+    float breath = 0.5 + 0.5 * sin(uTime * 1.1 + 14.0 * noise(vec2(uv.x, uv.y * TALL) * 6.0));
+    color += own * gem * (0.65 * breath * breath - 0.12) * uCrystalBreath;
+  }
+  if (uCrystalPulse > 0.0) {
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      float t = b.z - uBurstRiseSec;
+      if (b.w <= 0.0 || spaceTap[i] < 0.5 || t <= 0.0) continue;
+      // Light runs from crystal to crystal, over the ground between them.
+      float x = 0.55 * t - length((p - b.xy) * vec2(1.0, TALL));
+      float front = exp(-x * x * 900.0);
+      float lit = smoothstep(0.0, 0.04, x) * exp(-3.0 * max(x, 0.0));
+      float end = 1.0 - smoothstep(2.2, 3.2, t);
+      color += ((own * 1.4 * lit + vec3(0.55, 0.9, 1.0) * front * 0.5) * gem
+              + own * vec3(0.6, 1.1, 1.3) * front * 1.1 * exp(-0.7 * t) * smoothstep(0.03, 0.1, depth)) * end * uCrystalPulse;
+    }
+  }
+  if (uAurora > 0.0) {
+    float hold = surgeHold();
+    color = color * (1.0 - 0.4 * hold * (1.0 - gem) * uAurora) + own * gem * hold * 1.3 * uAurora;
+    if (surge.z > 0.0) {
+      float t = surge.y;
+      float level = surge.z * (1.0 - smoothstep(0.65 * uBurstLifeSec, uBurstLifeSec, t)) * uAurora;
+      // A beam from the biggest crystal's tip.
+      vec2 d = p - uCrystalAt;
+      float beam = (exp(-d.x * d.x * 16000.0) + 0.35 * exp(-d.x * d.x * 900.0)) * smoothstep(-0.01, 0.02, d.y) * (1.0 - smoothstep(2.2 * t - 0.1, 2.2 * t, d.y));
+      color += vec3(0.55, 1.0, 0.95) * beam * exp(-1.3 * t) * surge.z * uAurora;
+      // Where it meets the sky, curtains of light spread to both sides.
+      vec2 s = base - k * uFocusDepth;
+      float spread = 1.0 * max(t - 0.2, 0.0);
+      float wide = 1.0 - smoothstep(spread - 0.2, spread, abs(s.x - uCrystalAt.x));
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float foot = 1.0 - uHorizon + 0.03 + 0.065 * fi + 0.022 * sin(s.x * 6.0 + uTime * 0.5 + fi * 2.0) + 0.05 * (noise(vec2(s.x * 3.5 + fi * 9.0, uTime * 0.25)) - 0.5);
+        float h = s.y - foot;
+        float ray = 0.35 + 0.95 * noise(vec2((s.x + 0.03 * sin(h * 14.0 + fi)) * 36.0, uTime * 0.8 + fi * 5.0));
+        float curtain = smoothstep(-0.012, 0.016, h) * exp(-max(h, 0.0) * (11.0 - 2.0 * fi)) * ray;
+        color += mix(vec3(0.12, 0.95, 0.65), vec3(0.55, 0.3, 1.0), smoothstep(0.0, 0.2, h)) * curtain * wide * level * 0.6 * (1.0 - smoothstep(0.02, 0.05, depth));
+      }
+      // Its light on the land.
+      color += own * vec3(0.05, 0.5, 0.4) * wide * level * 0.5 * smoothstep(0.03, 0.1, depth);
+    }
+  }
+  return color;
+}
+
+// The rings of the planet in uGlobeArea: from the ellipse uSpinArea (their inner edge, turned by uSpinAngle) out to uRingSize times it.
+vec3 planetRings(vec3 color, vec2 uv, vec2 p, float depth, float luma) {
+  vec2 d = toDisk(uv);
+  float r = length(d);
+  float band = smoothstep(1.0, 1.08, r) * (1.0 - smoothstep(0.94 * uRingSize, uRingSize, r));
+  // Behind the planet, and what stands in front.
+  band *= 1.0 - step(0.0, d.y) * (1.0 - smoothstep(0.97, 1.0, length((uv - uGlobeArea.xy) / max(uGlobeArea.zw, 0.001))));
+  float open = burstOpen(depth);
+  band *= open;
+  vec2 way = d / max(r, 0.001);
+  vec3 own = color;
+  if (uRingFlow > 0.0 && band > 0.0) {
+    // Ice and dust go round, the inner lanes faster.
+    float lane = floor(r * 15.0);
+    vec2 q = rotate(way, -uTime * 0.16 / pow(max(r, 1.0), 1.5) + lane * 1.7);
+    float flow = noise(q * 7.0 + lane * 3.1);
+    float glint = smoothstep(0.8, 0.93, noise(q * 60.0 + lane * 5.3));
+    color += own * band * ((flow - 0.45) * 0.8 + 2.2 * glint) * uRingFlow;
+  }
+  if (uRingPulse > 0.0) {
+    for (int i = 0; i < 4; i++) {
+      vec4 b = uBursts[i];
+      float t = b.z - uBurstRiseSec;
+      if (b.w <= 0.0 || spaceTap[i] < 0.5 || t <= 0.0) continue;
+      if (!onRings(b.xy)) continue;
+      // Light runs round both ways and meets on the far side; a soft wave goes over the planet.
+      vec2 from = toDisk(b.xy);
+      float turn = acos(clamp(dot(way, from / max(length(from), 0.001)), -1.0, 1.0));
+      float x = 2.0 * t - turn;
+      float lit = exp(-x * x * 26.0) + 0.6 * smoothstep(0.0, 0.2, x) * exp(-1.6 * max(x, 0.0));
+      float over = length((p - b.xy) * vec2(1.0, TALL)) - 0.45 * t;
+      float globe = (1.0 - smoothstep(0.97, 1.0, length((uv - uGlobeArea.xy) / max(uGlobeArea.zw, 0.001)))) * open * (1.0 - band);
+      float end = 1.0 - smoothstep(2.2, 3.2, t);
+      color += (own * vec3(2.0, 1.6, 1.1) + vec3(0.5, 0.36, 0.18) * smoothstep(0.03, 0.2, luma)) * lit * band * end * uRingPulse
+             + own * exp(-over * over * 160.0) * globe * 0.7 * exp(-0.8 * t) * uRingPulse;
+    }
+  }
+  return color;
+}
+
+// Meteors: one from a tap, some the way of a swipe, a shower after a hold. They light up the visor and the ground.
+vec3 meteors(vec3 color, vec2 uv, vec2 p, float depth, float luma) {
+  float near = smoothstep(uBurstDepth + 0.1, uBurstDepth + 0.25, depth);
+  float land = 1.0 - smoothstep(1.0 - uHorizon - 0.01, 1.0 - uHorizon + 0.02, uv.y);
+  float open = (1.0 - near) * smoothstep(1.0 - uHorizon, 1.0 - uHorizon + 0.06, uv.y);
+  if (surge.x > 0.0) {
+    // Charging: the stars grow brighter, a light gathers under the finger.
+    vec2 d = (p - chargeAt) * vec2(1.0, TALL);
+    float around = dot(texture2D(uBlur, clamp(uv, 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+    color += (color * 2.5 * smoothstep(0.08, 0.3, luma - around) * (1.0 - smoothstep(0.1, 0.25, around))
+            + vec3(0.6, 0.75, 1.0) * (exp(-dot(d, d) * 1800.0) + 0.2 * exp(-length(d) * 14.0))) * surge.x * open;
+  }
+  if (surge.z <= 0.0) return color;
+  float t = surge.y;
+  float seed = fract(surgeAt.x * 7.3 + surgeAt.y * 3.7) * 10.0;
+  float count = surgeSwipe > 0.5 ? 9.0 : (surge.z < 0.2 ? 1.0 : 6.0 + 12.0 * surge.z);
+  vec2 main = surgeSwipe > 0.5 ? strokeWay(surgeAt) : vec2(-0.75, -0.66);
+  vec2 q = p * vec2(1.0, TALL);
+  vec2 sky = vec2(0.5, (1.0 - 0.5 * uHorizon) * TALL);
+  float level = 0.0;
+  for (int i = 0; i < 18; i++) {
+    float fi = float(i);
+    if (fi >= count) break;
+    float h = hash(vec2(fi + 1.0, seed));
+    float h2 = hash(vec2(seed + 3.0, fi + 6.0));
+    float u = (t - 0.1 * fi - 0.15 * h * min(fi, 1.0)) / (0.65 + 0.4 * h2);
+    if (u <= 0.0 || u >= 1.0) continue;
+    vec2 way = rotate(main, (h - 0.5) * 0.14);
+    vec2 side = vec2(-way.y, way.x);
+    // The first from the finger, the others from all over that side of the sky.
+    vec2 from = i == 0 ? surgeAt * vec2(1.0, TALL) : sky - way * (0.35 + 0.25 * h) + side * (fract(h2 + fi * 0.382) - 0.5) * 1.1;
+    vec2 d = q - from - way * (0.65 + 0.35 * h) * u;
+    float behind = -dot(d, way);
+    float across = dot(d, side);
+    float glow = sin(3.14159 * u) * (0.6 + 0.6 * h2);
+    float tail = step(0.0, behind) * exp(-behind * (9.0 + 6.0 * h)) * (exp(-across * across * 160000.0) + 0.25 * exp(-across * across * 9000.0));
+    float head = exp(-dot(d, d) * 26000.0) + 0.35 * exp(-dot(d, d) * 1600.0);
+    color += (mix(vec3(0.7, 0.86, 1.0), vec3(1.0, 0.82, 0.6), step(0.7, h)) * tail + vec3(1.0, 0.97, 0.9) * head) * glow * open;
+    level += glow;
+  }
+  level = min(level, 2.5) * mix(0.4, 1.0, surge.z);
+  vec2 v = (uv - uVisorAt) * vec2(1.0, TALL);
+  color += (vec3(1.0, 0.85, 0.6) * exp(-dot(v, v) * 2600.0) * 0.4 + color * vec3(0.35, 0.5, 0.8) * 0.35) * level * near;
+  return color + color * vec3(0.35, 0.5, 0.8) * level * 0.25 * land * (1.0 - near);
+}
+
 void main() {
   snowTime = uTime;
   if (uTimeStop > 0.0) stopTime();
@@ -2593,7 +3215,9 @@ void main() {
   // Bursts from touches, on their own layer.
   float bursts = uBursts[0].w + uBursts[1].w + uBursts[2].w + uBursts[3].w;
   vec2 burstAt = base + k * (uBurstDepth - uFocusDepth);
-  float bending = min(bursts, 1.0) * (uTapRipple + uGravity) + uTouch.z * uWake;
+  if (bursts * (uInfall + uJets + uWarp + uCityLights) > 0.0) sortSpace();
+  if (bursts * (uPlanetGlow + uSupernova + uCrystalPulse + uAurora + uRingPulse + uMeteors) > 0.0) sortDeep();
+  float bending = min(bursts, 1.0) * (uTapRipple + uGravity + uJets) + uTouch.z * uWake;
   float splash = 0.0; // rings from a tap or a finger: how much they catch the light
   if (uRipple + uDrift + uSpin + uFall + uGlass + uWind + rings + bending > 0.0) {
     vec2 shift = vec2(0.0);
@@ -2647,6 +3271,11 @@ void main() {
       vec3 bent = vec3(0.0);
       if (bursts * (uTapRipple + uGravity) > 0.0) bent += burstShift(burstAt, depth);
       if (uTouch.z * uWake > 0.0) bent += touchWake(base + k * (uTouchDepth - uFocusDepth)) * smoothstep(0.02, 0.1, depth);
+      if (bursts * uJets > 0.0) {
+        // Only the sky bends: not where it would pull a near rock along.
+        vec2 pull = holeShift(base + k * (HOLE_DEPTH - uFocusDepth)) * burstOpen(depth);
+        bent.xy += pull * burstOpen(texture2D(uDepth, uv + pull).r);
+      }
       shift += bent.xy;
       splash = clamp(bent.z, -1.0, 1.0);
     }
@@ -2993,9 +3622,34 @@ void main() {
     color = frostedGlass(color, uv, base + k * (FROST_DEPTH - uFocusDepth), depth);
   }
 
+  // ---- Space: a black hole feeding, a spaceship's window ----
+  if (uAccretion + uInfall + uJets > 0.0) {
+    vec2 hole = (base + k * (HOLE_DEPTH - uFocusDepth) - uHoleArea.xy) * vec2(1.0, TALL);
+    float open = burstOpen(depth);
+    if (bursts * uJets > 0.0) color = mix(color, holeJets(color, hole, open), uJets);
+    if (bursts * uInfall > 0.0) color = mix(color, infall(color, hole, open), uInfall);
+    if (uAccretion > 0.0) color = accretion(color, uv, luma);
+    float body = (1.0 - smoothstep(0.9, 1.3, length(toDisk(uv)))) * smoothstep(0.12, 0.5, luma);
+    color += color * body * (0.7 * diskHeat * uInfall + 0.6 * surgeHold() * uJets) * open;
+  }
+  if (uCockpit > 0.0) color = cockpit(color, uv, depth, luma);
+  if (bursts * uCityLights > 0.0) color = cityLights(color, uv, depth, luma);
+  if (bursts * uWarp > 0.0) color = warpDrive(color, uv, base + k * (uBurstDepth - uFocusDepth), depth);
+
+  // ---- Deep space: planets and a supernova, crystals and an aurora, rings and meteors ----
+  if (uNightLights > 0.0) {
+    float lamps = smoothstep(0.05, 0.25, color.r - color.b) * smoothstep(0.15, 0.45, luma) * (1.0 - step(1.0 - uHorizon, uv.y)) * smoothstep(0.3, 0.45, depth);
+    color += color * lamps * (noise(vec2(uv.x, uv.y * TALL) * 70.0 + uTime * 1.3) - 0.4) * 1.3 * uNightLights;
+  }
+  if (bursts * uPlanetGlow > 0.0) color = mix(color, planetGlow(color, uv, base, k, depth, luma), uPlanetGlow);
+  if (bursts * uSupernova > 0.0) color = mix(color, supernova(color, burstAt, burstOpen(depth)), uSupernova);
+  if (uCrystalBreath + bursts * (uCrystalPulse + uAurora) > 0.0) color = crystals(color, uv, burstAt, base, k, depth, luma);
+  if (uRingFlow + bursts * uRingPulse > 0.0) color = planetRings(color, uv, burstAt, depth, luma);
+  if (bursts * uMeteors > 0.0) color = mix(color, meteors(color, uv, burstAt, depth, luma), uMeteors);
+
   // ---- Steamed-up glass, wiped clear by a finger ----
   if (uSteam > 0.0) {
-    color = steamedGlass(color, uv, base + k * (uWipeDepth - uFocusDepth), depth);
+    color = mix(steamedGlass(color, uv, base + k * (uWipeDepth - uFocusDepth), depth), color, clearGlass);
   }
 
   // ---- From a finger: petals, sparks, a wave through space, a trail of stardust ----

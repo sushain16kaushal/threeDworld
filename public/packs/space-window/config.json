@@ -65,6 +65,38 @@
     0.97,
     0.78
   ],
+  "powerArea": [
+    0,
+    0.82,
+    1,
+    1
+  ],
+  "cockpit": 0.8,
+  "radarArea": [
+    0.441,
+    0.853,
+    0.558,
+    0.919
+  ],
+  "stormAt": [
+    0.611,
+    0.616
+  ],
+  "warp": 1,
+  "cityLights": 1,
+  "globeArea": [
+    0.071,
+    0.292,
+    0.885,
+    0.732
+  ],
+  "homeAt": [
+    0.494,
+    0.446
+  ],
+  "burstDepth": 0.22,
+  "burstRiseSec": 0,
+  "burstLifeSec": 4.5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

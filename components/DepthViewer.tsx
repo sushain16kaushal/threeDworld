@@ -298,6 +298,33 @@ export default function DepthViewer({
       uStarRain: { value: 0 },
       uCurlAt: { value: new THREE.Vector2(0.45, 0.56) },
       uCrestAt: { value: new THREE.Vector2(0.6, 0.6) },
+      uWipeRefreezeSec: { value: 9 },
+      uAccretion: { value: 0 },
+      uInfall: { value: 0 },
+      uJets: { value: 0 },
+      uCockpit: { value: 0 },
+      uWarp: { value: 0 },
+      uCityLights: { value: 0 },
+      uHoleArea: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uRadarArea: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uGlobeArea: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uStormAt: { value: new THREE.Vector2(0.5, 0.5) },
+      uNightLights: { value: 0 },
+      uPlanetGlow: { value: 0 },
+      uSupernova: { value: 0 },
+      uPlanetBig: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uPlanetMid: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uPlanetSmall: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.2) },
+      uCrystalBreath: { value: 0 },
+      uCrystalPulse: { value: 0 },
+      uAurora: { value: 0 },
+      uCrystalAt: { value: new THREE.Vector2(0.5, 0.5) },
+      uRingFlow: { value: 0 },
+      uRingPulse: { value: 0 },
+      uRingSize: { value: 0 },
+      uMeteors: { value: 0 },
+      uVisorAt: { value: new THREE.Vector2(0.5, 0.5) },
+      uHomeAt: { value: new THREE.Vector2(0.5, 0.5) },
       uStress: { value: 0 },
     };
     let material: THREE.ShaderMaterial | null = null;
@@ -486,6 +513,37 @@ export default function DepthViewer({
       uniforms.uStarRain.value = cfg.starRain * fx;
       uniforms.uCurlAt.value.set(cfg.curlAt[0], 1 - cfg.curlAt[1]);
       uniforms.uCrestAt.value.set(cfg.crestAt[0], 1 - cfg.crestAt[1]);
+      uniforms.uWipeRefreezeSec.value = cfg.wipeRefreezeSec;
+      uniforms.uAccretion.value = cfg.accretion * fx;
+      uniforms.uInfall.value = cfg.infall * fx;
+      uniforms.uJets.value = cfg.jets * fx;
+      uniforms.uCockpit.value = cfg.cockpit * fx;
+      uniforms.uWarp.value = cfg.warp * fx;
+      uniforms.uCityLights.value = cfg.cityLights * fx;
+      for (const [u, [ax0, ay0, ax1, ay1]] of [
+        [uniforms.uHoleArea, cfg.holeArea],
+        [uniforms.uRadarArea, cfg.radarArea],
+        [uniforms.uGlobeArea, cfg.globeArea],
+        [uniforms.uPlanetBig, cfg.planetBig],
+        [uniforms.uPlanetMid, cfg.planetMid],
+        [uniforms.uPlanetSmall, cfg.planetSmall],
+      ] as const) {
+        u.value.set((ax0 + ax1) / 2, 1 - (ay0 + ay1) / 2, (ax1 - ax0) / 2, (ay1 - ay0) / 2);
+      }
+      uniforms.uStormAt.value.set(cfg.stormAt[0], 1 - cfg.stormAt[1]);
+      uniforms.uCrystalAt.value.set(cfg.crystalAt[0], 1 - cfg.crystalAt[1]);
+      uniforms.uVisorAt.value.set(cfg.visorAt[0], 1 - cfg.visorAt[1]);
+      uniforms.uNightLights.value = cfg.nightLights * fx;
+      uniforms.uPlanetGlow.value = cfg.planetGlow * fx;
+      uniforms.uSupernova.value = cfg.supernova * fx;
+      uniforms.uCrystalBreath.value = cfg.crystalBreath * fx;
+      uniforms.uCrystalPulse.value = cfg.crystalPulse * fx;
+      uniforms.uAurora.value = cfg.aurora * fx;
+      uniforms.uRingFlow.value = cfg.ringFlow * fx;
+      uniforms.uRingPulse.value = cfg.ringPulse * fx;
+      uniforms.uRingSize.value = cfg.ringSize;
+      uniforms.uMeteors.value = cfg.meteors * fx;
+      uniforms.uHomeAt.value.set(cfg.homeAt[0], 1 - cfg.homeAt[1]);
       // Without a background layer there's nothing to show behind the car.
       uniforms.uHover.value = tex.bg ? cfg.hover * fx : 0;
       if (cfg.hover > 0) {

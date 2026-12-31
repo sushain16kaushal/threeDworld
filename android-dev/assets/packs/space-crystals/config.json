@@ -58,11 +58,21 @@
     0.7
   ],
   "petals": 0,
-  "gravity": 1,
   "touchGlow": 1,
-  "burstDepth": 0.02,
+  "burstDepth": 0.2,
   "burstRiseSec": 0,
   "touchDepth": 0.4,
+  "crystalBreath": 0.8,
+  "crystalPulse": 1,
+  "aurora": 1,
+  "crystalAt": [
+    0.524,
+    0.344
+  ],
+  "horizon": 0.27,
+  "wipeDepth": 0.2,
+  "wipeRefreezeSec": 5.5,
+  "burstLifeSec": 5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

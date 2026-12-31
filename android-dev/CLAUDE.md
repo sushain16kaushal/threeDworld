@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (commit `66f0310` plus uncommitted changes, 2026-12-29). The web repo is the source of truth; you don't have it, so in this package:
+> (commit `0b61727` plus uncommitted changes, 2026-12-31). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.
@@ -292,6 +292,9 @@ Load from `assets/` or files, **not** `res/drawable`: drawables are rescaled for
   "skyLanterns": 0, "starHeart": 0, "heartAt": [0.5, 0.27], "villageLights": 0, "treeAt": [0.7, 0.65], "lakeArea": [0, 0.7, 1, 0.9],
   "timeStop": 0, "countdown": 0, "blizzard": 0, "sleigh": 0, "bioTrail": 0, "moonGlow": 0, "waveSurge": 0, "dolphin": 0, "bloodMoon": 0, "starRain": 0,
   "smoke": 0, "smokeAt": [0.5, 0.5], "curlAt": [0.45, 0.44], "crestAt": [0.6, 0.4],
+  "accretion": 0, "infall": 0, "jets": 0, "holeArea": [0.35, 0.4, 0.65, 0.57],
+  "cockpit": 0, "radarArea": [0.4, 0.85, 0.6, 0.96], "stormAt": [0.6, 0.6], "warp": 0, "cityLights": 0, "globeArea": [0.2, 0.33, 0.8, 0.67], "homeAt": [0.5, 0.45],
+  "nightLights": 0, "planetGlow": 0, "supernova": 0, "planetBig": [0.3, 0.45, 0.7, 0.7], "planetMid": [0.4, 0.35, 0.6, 0.45], "planetSmall": [0.45, 0.3, 0.55, 0.34], "crystalBreath": 0, "crystalPulse": 0, "aurora": 0, "crystalAt": [0.5, 0.35], "ringFlow": 0, "ringPulse": 0, "ringSize": 2, "meteors": 0, "visorAt": [0.5, 0.5],
   "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
   "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
   "unlockZoom": 0.1,
@@ -316,11 +319,12 @@ These are the defaults. Merge the file over them.
 | `sheen`, `glow`, `fog`, `rain`, `surf`, `sparkle`, `leaves`, `fireflies`, `stars` | Effect strengths 0–1, straight to `uSheen` … `uStars` (`leaves` → `uLeaves`, `fireflies` → `uFireflies`, `stars` → `uStars`). 0 = off. A missing key is 0 |
 | `light`, `ripple`, `dust`, `drift`, `spin`, `fall`, `flicker`, `traffic`, `flare`, `glass`, `wind`, `petals` | More effect strengths 0–1, straight to `uLight`, `uRipple`, `uDust`, `uDrift`, `uSpin`, `uFall`, `uFlicker`, `uTraffic`, `uFlare`, `uGlass`, `uWind`, `uPetals`. 0 = off. A missing key is 0. What each does: the shader header |
 | `snow`, `snowFront`, `frost`, `fireworks`, `midnight`, `clock` | See "Touch, clock and snow" in section 7. `snow` → `uSnow`, `snowFront` → `uSnowFront` (default 1), `frost` → `uFrost`, `clock` → `uClock` |
-| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `skyLanterns`, `starHeart`, `villageLights`, `timeStop`, `countdown`, `blizzard`, `sleigh`, `smoke`, `bioTrail`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain` | Touch channel effects, 0–1, straight to `uTapRipple` … `uStarRain`. Which channel each uses: `interactive` in `/api/shader` |
+| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `skyLanterns`, `starHeart`, `villageLights`, `timeStop`, `countdown`, `blizzard`, `sleigh`, `smoke`, `bioTrail`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain`, `accretion`, `infall`, `jets`, `cockpit`, `warp`, `cityLights`, `nightLights`, `planetGlow`, `supernova`, `crystalBreath`, `crystalPulse`, `aurora`, `ringFlow`, `ringPulse`, `meteors` | Touch channel effects, 0–1, straight to `uTapRipple` … `uStarRain`. Which channel each uses: `interactive` in `/api/shader` |
 | `tapRippleFlat`, `wipeDepth`, `burstDepth`, `burstRiseSec`, `burstLifeSec`, `touchDepth` | Straight to `uTapRippleFlat` … `uTouchDepth`. The touch code reads them too, with `wipeRefreezeSec`, `wipeRadius` and `burstChargeMs`, which have no uniform |
 | `dayNight`, `horizon` | Straight to `uDayNight` and `uHorizon`. The swipe sets `uTimeOfDay`: see "Day and night" in ANDROID_UPDATE_SUMMARY.md |
 | `steamArea`, `hazeArea`, `lakeArea` | `uSteamArea` / `uHazeArea` / `uLakeArea`, like `glassArea` |
-| `smokeAt`, `heartAt`, `treeAt`, `curlAt`, `crestAt` | `uSmokeAt` / `uHeartAt` / `uTreeAt` / `uCurlAt` / `uCrestAt`, like `flareAt` |
+| `smokeAt`, `heartAt`, `treeAt`, `curlAt`, `crestAt`, `homeAt`, `stormAt`, `crystalAt`, `visorAt` | `uSmokeAt` / `uHeartAt` / `uTreeAt` / `uCurlAt` / `uCrestAt` / `uHomeAt` / `uStormAt` / `uCrystalAt` / `uVisorAt`, like `flareAt` |
+| `holeArea`, `globeArea`, `radarArea`, `planetBig`, `planetMid`, `planetSmall` | `uHoleArea` / `uGlobeArea` / `uRadarArea` / `uPlanetBig` / `uPlanetMid` / `uPlanetSmall`, like `spinArea` (`areaCenter`) |
 | `frostArea`, `clockArea` | `frostArea` → `uFrostArea` like `glassArea`. `clockArea` → `uClockArea` (centre and radii) like `spinArea` |
 | `spinArea` | `[x0, y0, x1, y1]`: the disk `spin` turns, before `spinAngle`. Goes to `uSpinArea = ((x0 + x1) / 2, 1 − (y0 + y1) / 2, (x1 − x0) / 2, (y1 − y0) / 2)` (centre and radii) |
 | `spinAngle` | Degrees, −90..90, + = clockwise on screen. Goes to `uSpinAngle = −spinAngle · π / 180` |
@@ -775,13 +779,13 @@ Decode images as in section 4, at full size (no density scaling, no `inSampleSiz
   "animatedKeys": ["glow", "fog", "rain", "..."],
   "uniforms": {
     "areaBounds": ["fallArea", "glassArea", "windArea", "frostArea", "mistArea", "powerArea", "puddleArea", "steamArea", "hazeArea", "lakeArea"],
-    "areaCenter": ["spinArea", "clockArea", "lanternArea", "carArea"],
-    "points": ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt"],
+    "areaCenter": ["spinArea", "clockArea", "lanternArea", "carArea", "holeArea", "globeArea", "radarArea", "planetBig", "planetMid", "planetSmall"],
+    "points": ["flareAt", "smokeAt", "heartAt", "treeAt", "curlAt", "crestAt", "homeAt", "stormAt", "crystalAt", "visorAt"],
     "anglesDeg": ["spinAngle"]
   },
   "interactive": {
-    "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain"],
-    "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain"],
+    "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain", "aurora", "meteors"],
+    "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain", "infall", "jets", "warp", "cityLights", "planetGlow", "supernova", "crystalPulse", "aurora", "ringPulse", "meteors"],
     "touchKeys": ["touchGlow", "wake", "timeStop"],
     "clockKeys": ["clock"]
   }

@@ -23,12 +23,12 @@
   "drift": 0,
   "spin": 0,
   "spinArea": [
-    0.2,
-    0.3,
-    0.8,
-    0.45
+    0.035,
+    0.329,
+    0.811,
+    0.384
   ],
-  "spinAngle": 0,
+  "spinAngle": -22,
   "fall": 0,
   "fallArea": [
     0.4,
@@ -58,9 +58,26 @@
     0.7
   ],
   "petals": 0,
-  "gravity": 1,
-  "burstDepth": 0.4,
+  "burstDepth": 0.1,
   "burstRiseSec": 0,
+  "ringFlow": 0.8,
+  "ringPulse": 1,
+  "ringSize": 2.4,
+  "globeArea": [
+    0.061,
+    0.154,
+    0.783,
+    0.539
+  ],
+  "meteors": 1,
+  "visorAt": [
+    0.48,
+    0.53
+  ],
+  "horizon": 0.6,
+  "wipeDepth": 0.1,
+  "wipeRefreezeSec": 5,
+  "burstLifeSec": 3.6,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

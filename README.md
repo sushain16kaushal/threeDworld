@@ -150,6 +150,9 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
   "skyLanterns": 0, "starHeart": 0, "heartAt": [0.5, 0.27], "villageLights": 0, "treeAt": [0.7, 0.65], "lakeArea": [0, 0.7, 1, 0.9],
   "timeStop": 0, "countdown": 0, "blizzard": 0, "sleigh": 0, "bioTrail": 0, "moonGlow": 0, "waveSurge": 0, "dolphin": 0, "bloodMoon": 0, "starRain": 0,
   "smoke": 0, "smokeAt": [0.5, 0.5], "curlAt": [0.45, 0.44], "crestAt": [0.6, 0.4],
+  "accretion": 0, "infall": 0, "jets": 0, "holeArea": [0.35, 0.4, 0.65, 0.57],
+  "cockpit": 0, "radarArea": [0.4, 0.85, 0.6, 0.96], "stormAt": [0.6, 0.6], "warp": 0, "cityLights": 0, "globeArea": [0.2, 0.33, 0.8, 0.67], "homeAt": [0.5, 0.45],
+  "nightLights": 0, "planetGlow": 0, "supernova": 0, "planetBig": [0.3, 0.45, 0.7, 0.7], "planetMid": [0.4, 0.35, 0.6, 0.45], "planetSmall": [0.45, 0.3, 0.55, 0.34], "crystalBreath": 0, "crystalPulse": 0, "aurora": 0, "crystalAt": [0.5, 0.35], "ringFlow": 0, "ringPulse": 0, "ringSize": 2, "meteors": 0, "visorAt": [0.5, 0.5],
   "wipeDepth": 0.65, "wipeRefreezeSec": 9, "wipeRadius": 0.075, "touchDepth": 0.5,
   "burstDepth": 0.02, "burstRiseSec": 0.7, "burstLifeSec": 2.4, "burstChargeMs": 1500,
   "unlockZoom": 0.1,
@@ -196,7 +199,7 @@ Each wallpaper is `image.webp` + `depth.png` + `config.json`:
 | `windArea`  | `[x0, y0, x1, y1]` (0–1 from the top-left): what the wind moves (Draw wind). Draw it over the loose part (the hair below the head, a dress's hem), not the whole figure. |
 | `petals`    | Pink cherry blossom petals drift down at three depths, hidden behind near objects. 0 = off. **Animates constantly.** |
 | `snow`, `frost`, `fireworks`, `midnight`, `clock` | Winter effects, some with touch: see `WALLPAPER_PARAMS.md` |
-| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `skyLanterns`, `starHeart`, `villageLights`, `timeStop`, `countdown`, `blizzard`, `sleigh`, `smoke`, `bioTrail`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain` | Touch channel effects (no app update needed): see `WALLPAPER_PARAMS.md` |
+| `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `steam`, `haze`, `trail`, `touchGlow`, `wake`, `skyLanterns`, `starHeart`, `villageLights`, `timeStop`, `countdown`, `blizzard`, `sleigh`, `smoke`, `bioTrail`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain`, `accretion`, `infall`, `jets`, `cockpit`, `warp`, `cityLights`, `nightLights`, `planetGlow`, `supernova`, `crystalBreath`, `crystalPulse`, `aurora`, `ringFlow`, `ringPulse`, `meteors` | Touch channel effects (no app update needed): see `WALLPAPER_PARAMS.md` |
 | `mist`, `drone`, `overcharge`, `lantern`, `puddles`, `hover`, `engine`, `boost`, `paint` | Swipe, tap and hold effects: see `WALLPAPER_PARAMS.md` |
 | `unlockZoom`| Extra zoom the wallpaper starts at when it appears, easing out to `zoom` over 0.9 s, with depth: near things start a little larger than far ones (like a camera pulling back). 0 = off. On Android: play it on unlock (`onVisibilityChanged(true)`). |
 | `focusX`, `focusY` | Framing: the image point (0–1, 0 = left / top) the crop is centred on when the screen's aspect differs from the image's. 0.5 = centre. The shader stops the crop early if the tilt would run off the image edge. Pass to the shader as `uFocus = (focusX, 1 − focusY)`. |

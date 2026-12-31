@@ -13,8 +13,8 @@ Until now every touch effect needed its own code in the app. From this version t
 
 | Channel | What the app does | Uniforms | Config keys now |
 |---|---|---|---|
-| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `blizzard`, `bioTrail`, `starRain` |
-| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `timeStop`, `sleigh`, `smoke`, `countdown`, `skyLanterns`, `starHeart`, `villageLights`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain` |
+| `wipeKeys` | A finger draws on a mask, which fades again | `uWipe` (exists) | `frost`, `steam`, `haze`, `trail`, `blizzard`, `bioTrail`, `starRain`, `aurora`, `meteors` |
+| `burstKeys` | A tap sets off a burst, holding makes it bigger | `uBursts[4]` (exists) | `fireworks`, `tapRipple`, `petalBurst`, `neonPulse`, `sparks`, `gravity`, `timeStop`, `sleigh`, `smoke`, `countdown`, `skyLanterns`, `starHeart`, `villageLights`, `moonGlow`, `waveSurge`, `dolphin`, `bloodMoon`, `starRain`, `infall`, `jets`, `warp`, `cityLights`, `planetGlow`, `supernova`, `crystalPulse`, `aurora`, `ringPulse`, `meteors` |
 | `touchKeys` | The finger is followed | `uTouch`, `uTouchVel` (**new**) | `touchGlow`, `wake`, `timeStop` |
 | `clockKeys` | The time is kept up to date | `uClockHands` (exists) | `clock` |
 
@@ -28,8 +28,8 @@ write the key names into the code, or the next effect needs an APK again.
 
    ```json
    "interactive": {
-     "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain"],
-     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain"],
+     "wipeKeys": ["frost", "steam", "haze", "trail", "blizzard", "bioTrail", "starRain", "aurora", "meteors"],
+     "burstKeys": ["fireworks", "tapRipple", "petalBurst", "neonPulse", "sparks", "gravity", "timeStop", "sleigh", "smoke", "countdown", "skyLanterns", "starHeart", "villageLights", "moonGlow", "waveSurge", "dolphin", "bloodMoon", "starRain", "infall", "jets", "warp", "cityLights", "planetGlow", "supernova", "crystalPulse", "aurora", "ringPulse", "meteors"],
      "touchKeys": ["touchGlow", "wake", "timeStop"],
      "clockKeys": ["clock"]
    }
@@ -100,6 +100,41 @@ On the channels above, so the new shader, config and lists are enough.
 `reference/lib/interact.ts` (in `down`, `move`, `releaseCharge` and `update`). A drag then sets off neither the wave nor a dolphin, and taps
 don't cut off a red moon. Without it, letting go after a drag over the water does set one off: it looks fine, so this **doesn't raise `minAppVersionCode`**.
 
+## Black hole and spaceship window (31 December 2026)
+
+**Nothing to build** for an app with the touch channels (versionCode 13): the new shader, configs and lists from the server are enough.
+`minAppVersionCode` stays 13. New config keys: `holeArea`, `globeArea` and `radarArea` are in `areaCenter`, `homeAt` and `stormAt` in
+`points`, `accretion` and `cockpit` in `animatedKeys`. The shader now also reads `wipeRefreezeSec` as `uWipeRefreezeSec`, a plain number like any other.
+
+| Wallpaper | Touch | What happens |
+|---|---|---|
+| `space-blackhole` | None | The disk breathes, hot clumps go round in it |
+| `space-blackhole` | Tap | An asteroid spirals in from the finger, the disk flares up |
+| `space-blackhole` | Hold 1.5 s | The sky is pulled in. Letting go: two jets shoot out of the poles |
+| `space-blackhole` | Drag | A trail of glowing plasma |
+| `space-window` | None | The console's graphs and radar run, lightning flashes in the storm |
+| `space-window` | Tap the planet | Night falls from India outwards, the cities light up, then day comes back |
+| `space-window` | Hold or tap the console | Red alert, then a jump through space. Longer after a hold |
+
+## Nebula, crystals and astronaut (31 December 2026)
+
+**Nothing to build** here either. `planetBig`, `planetMid` and `planetSmall` are in `areaCenter`, `crystalAt` and `visorAt` in `points`, `nightLights`,
+`crystalBreath` and `ringFlow` in `animatedKeys`. `ringSize` has a default (2). `aurora` and `meteors` are in two lists: they read swipes off the mask.
+
+| Wallpaper | Touch | What happens |
+|---|---|---|
+| `space-nebula` | None | The city lights below twinkle |
+| `space-nebula` | Tap a planet | The air around it lights up; on the one below, its cities do |
+| `space-nebula` | Tap the sky / hold 1.5 s | A small star explodes / a supernova |
+| `space-nebula` | Drag | Stardust, as before |
+| `space-crystals` | None | The crystals glow, each in its own time |
+| `space-crystals` | Tap | Light runs from crystal to crystal |
+| `space-crystals` | Hold 1.5 s | The crystals charge. Letting go: a beam, then an aurora |
+| `space-crystals` | Drag | The finger's light, as before |
+| `space-astronaut` | None | Saturn's rings go round and glint |
+| `space-astronaut` | Tap Saturn | Light runs round the rings |
+| `space-astronaut` | Tap the sky / swipe / hold 1.5 s | A meteor / some, that way / a shower, mirrored in the visor |
+
 ## Day and night (`anime-sakura`)
 
 A swipe turns the sunset into night (down or left) or day (up or right), and it stays there. This one needs code in the app, because
@@ -140,10 +175,9 @@ Nothing to build. `tapRipple`, `wake` and `puddles` are off in every wallpaper: 
 | Petal burst | `anime-sakura`, `anime-shrine`, `anime-island` |
 | Neon pulse | `cybercity-skyline` |
 | Sparks | `nature-fox`, `nature-stag`, `nature-oak`, `nature-arch`, `anime-rooftop` |
-| Gravity wave | `space-blackhole`, `space-nebula`, `space-astronaut`, `space-crystals` |
 | Steamed glass (drag) | `cybercity-window`, `space-window`, `water-raindrops` |
 | Haze (drag) | `nature-stag`, `nature-oak` |
-| Stardust trail (drag) | `anime-station`, `space-nebula` |
+| Stardust trail (drag) | `anime-station`, `space-nebula`, `space-blackhole` |
 | Finger light | `space-crystals`, `anime-shrine` |
 
 `reference/frames/` is from before this update. There are none for `winter-cabin`, and `cybercity-window`, `space-window`,

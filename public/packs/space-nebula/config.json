@@ -58,13 +58,35 @@
     0.7
   ],
   "petals": 0,
-  "gravity": 1,
   "trail": 0.9,
-  "wipeDepth": 0.5,
-  "wipeRefreezeSec": 2.5,
-  "wipeRadius": 0.045,
-  "burstDepth": 0.02,
+  "wipeDepth": 0.2,
+  "wipeRefreezeSec": 5,
+  "wipeRadius": 0.07,
+  "burstDepth": 0.04,
   "burstRiseSec": 0,
+  "nightLights": 0.8,
+  "planetGlow": 1,
+  "supernova": 1,
+  "planetBig": [
+    0.266,
+    0.462,
+    0.727,
+    0.722
+  ],
+  "planetMid": [
+    0.416,
+    0.358,
+    0.583,
+    0.452
+  ],
+  "planetSmall": [
+    0.465,
+    0.295,
+    0.536,
+    0.335
+  ],
+  "horizon": 0.722,
+  "burstLifeSec": 4.5,
   "unlockZoom": 0.1,
   "focusX": 0.5,
   "focusY": 0.5,

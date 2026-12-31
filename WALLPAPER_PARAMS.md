@@ -120,6 +120,32 @@ The app gets which of these uses which channel from `/api/shader`, so new ones n
 | `starRain` | `0` | 0 – 1 | **Swipe over the sky:** stars fall that way and light up the water where they land. Needs `horizon`, and `wipeRefreezeSec` of at least 4 |
 | `curlAt` | `[0.45, 0.44]` | 2 × 0 – 1 | Middle of the hollow under the curling wave (preview: Place hollow) |
 | `crestAt` | `[0.6, 0.4]` | 2 × 0 – 1 | Tip of the wave's lip (preview: Place tip) |
+| `accretion` | `0` | 0 – 1 | The disk in `spinArea` breathes and hot clumps go round in it. **Animates constantly** |
+| `infall` | `0` | 0 – 1 | **Tap:** an asteroid spirals into the black hole in `holeArea` and the disk flares up. A drag doesn't drop one: needs `wipeRadius` of at least 0.065, and `trail` or another drag effect |
+| `jets` | `0` | 0 – 1 | **Hold:** the black hole pulls the sky in; letting go, two jets shoot out of its poles, square to `spinAngle`. Set `burstLifeSec` to 4.5 |
+| `holeArea` | `[0.35, 0.4, 0.65, 0.57]` | 4 × 0 – 1 | The black disc, without its glow (preview: Draw hole) |
+| `cockpit` | `0` | 0 – 1 | A spaceship's console at work: graphs, the radar in `radarArea`, lightning at `stormAt`. **Animates constantly** |
+| `radarArea` | `[0.4, 0.85, 0.6, 0.96]` | 4 × 0 – 1 | The round radar screen (preview: Draw radar) |
+| `stormAt` | `[0.6, 0.6]` | 2 × 0 – 1 | Middle of the storm on the planet (preview: Place storm) |
+| `warp` | `0` | 0 – 1 | **Hold or tap the console** (below the top of `powerArea`): a jump through space, longer after a hold. Needs `globeArea`; set `burstLifeSec` to 4.5 |
+| `cityLights` | `0` | 0 – 1 | **Tap the planet** in `globeArea`: night falls from `homeAt`, its cities light up, then day comes back. Set `burstLifeSec` to 4.5 |
+| `globeArea` | `[0.2, 0.33, 0.8, 0.67]` | 4 × 0 – 1 | The planet, without its glow (preview: Draw planet) |
+| `homeAt` | `[0.5, 0.45]` | 2 × 0 – 1 | Where the city lights start (preview: Place home) |
+| `nightLights` | `0` | 0 – 1 | The city lights on the planet below `horizon` twinkle. **Animates constantly** |
+| `planetGlow` | `0` | 0 – 1 | Tap a planet (planetBig, planetMid, planetSmall): the air around it lights up. Tap the one below `horizon`: its cities do. |
+| `supernova` | `0` | 0 – 1 | Tap the open sky: a small star explodes. Hold: a supernova, its shell spreads through the sky. |
+| `planetBig` | `[0.3, 0.45, 0.7, 0.7]` | 4 × 0 – 1 | A planet, [x0, y0, x1, y1] (0..1, top-left origin). |
+| `planetMid` | `[0.4, 0.35, 0.6, 0.45]` | 4 × 0 – 1 | A second one, the same. |
+| `planetSmall` | `[0.45, 0.3, 0.55, 0.34]` | 4 × 0 – 1 | A third one, the same. |
+| `crystalBreath` | `0` | 0 – 1 | Glowing crystals brighten and dim, each in its own time. **Animates constantly** |
+| `crystalPulse` | `0` | 0 – 1 | Tap: light runs from the finger from crystal to crystal. |
+| `aurora` | `0` | 0 – 1 | Hold: the crystals charge; let go: a beam from crystalAt opens an aurora in the sky above `horizon`. |
+| `crystalAt` | `[0.5, 0.35]` | 2 × 0 – 1 | Tip of the biggest crystal, [x, y] (0..1, top-left origin). |
+| `ringFlow` | `0` | 0 – 1 | A planet's rings go round and glint: spinArea is their inner edge, turned by spinAngle. **Animates constantly** |
+| `ringPulse` | `0` | 0 – 1 | Tap the planet in globeArea or its rings: light runs round the rings. |
+| `ringSize` | `2` | 1 – 10 | The rings' outer edge, as a multiple of spinArea. |
+| `meteors` | `0` | 0 – 1 | Tap the sky above `horizon`: a meteor. Swipe: some, that way. Hold: a shower. They light up visorAt. |
+| `visorAt` | `[0.5, 0.5]` | 2 × 0 – 1 | What mirrors the meteors, [x, y] (0..1, top-left origin). |
 | `wipeDepth` | `0.65` | 0 – 1 | Layer a drag lands on. Steam: things more than about 0.15 below it in depth are behind the glass, 1 = steam over everything. Keep the default with `frost` |
 | `wipeRefreezeSec` | `9` | 0.5 – 60 | Seconds until what was wiped is back (or the trail is gone) |
 | `wipeRadius` | `0.075` | 0.01 – 0.3 | Half the stroke's width, as a share of the picture's width |
@@ -222,11 +248,11 @@ thin near objects): past that, the painted gaps look smeared at full tilt.
 | Nature Lotus | sheen 0.7 · light 0.6 | glow 0.2 · fog 0.3 · dust 0.6 |
 | Nature Oak | sheen 0.7 · light 0.6 · flare 0.8 | fog 0.5 · fireflies 0.8 · dust 0.5 · drift 0.6 · wind 0.9 · sparks 1 · haze 0.45 |
 | Nature Stag | sheen 0.7 · light 0.6 | fog 0.6 · fireflies 1 · dust 0.7 · wind 0.9 · sparks 1 · haze 0.5 |
-| Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 · gravity 1 |
-| Space Blackhole | sheen 0.7 · light 0.6 | glow 0.8 · fog 0.2 · stars 1 · dust 0.3 · drift 0.3 · spin 0.8 · gravity 1 |
-| Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 · gravity 1 · touchGlow 1 |
-| Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 · gravity 1 · trail 0.9 |
-| Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 · steam 0.6 |
+| Space Astronaut | sheen 0.7 · light 0.7 | glow 0.2 · stars 1 · dust 0.3 · ringFlow 0.8 · ringPulse 1 · meteors 1 |
+| Space Blackhole | sheen 0.7 · light 0.6 | glow 0.8 · fog 0.2 · stars 1 · dust 0.3 · drift 0.3 · spin 0.8 · accretion 0.8 · infall 1 · jets 1 · trail 0.8 |
+| Space Crystals | sheen 0.7 · light 0.7 · flare 0.8 | glow 0.8 · fog 0.4 · stars 0.5 · dust 0.4 · drift 0.5 · touchGlow 1 · crystalBreath 0.8 · crystalPulse 1 · aurora 1 |
+| Space Nebula | sheen 0.7 · light 0.6 | glow 0.5 · fog 0.3 · stars 1 · dust 0.3 · drift 1 · trail 0.9 · nightLights 0.8 · planetGlow 1 · supernova 1 |
+| Space Window | sheen 0.7 · light 0.6 | glow 0.6 · stars 1 · dust 0.3 · steam 0.6 · cockpit 0.8 · warp 1 · cityLights 1 |
 | Water Droplet | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · ripple 0.5 · dust 0.4 |
 | Water Raindrops | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · sparkle 0.8 · glass 1 · steam 0.7 |
 | Water Shoreline | sheen 0.7 · light 0.6 | glow 0.6 · fog 0.4 · surf 0.9 · sparkle 0.8 · stars 1 · ripple 0.9 · dust 0.3 · drift 0.3 · dolphin 1 |

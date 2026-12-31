@@ -222,6 +222,58 @@ export type WallpaperConfig = {
   curlAt: [number, number];
   /** Tip of the wave's lip, [x, y] (0..1, top-left origin). */
   crestAt: [number, number];
+  /** The disk in spinArea breathes, and hot clumps go round in it. Animates constantly. */
+  accretion: number;
+  /** Tap: an asteroid spirals into the black hole in holeArea, and the disk flares up. */
+  infall: number;
+  /** Hold: the black hole in holeArea pulls the sky in; let go: two jets shoot out of its poles. */
+  jets: number;
+  /** The black disc of a black hole, [x0, y0, x1, y1] (0..1, top-left origin). */
+  holeArea: [number, number, number, number];
+  /** A spaceship's console at work: graphs, the radar in radarArea, and lightning outside at stormAt. Animates constantly. */
+  cockpit: number;
+  /** The round radar screen, [x0, y0, x1, y1] (0..1, top-left origin). */
+  radarArea: [number, number, number, number];
+  /** Middle of the storm on the planet, [x, y] (0..1, top-left origin). */
+  stormAt: [number, number];
+  /** Tap or hold the console (its top is powerArea's): the ship jumps through space, longer after a hold. */
+  warp: number;
+  /** Tap the planet in globeArea: night falls from homeAt and its cities light up, then day comes back. */
+  cityLights: number;
+  /** The planet, [x0, y0, x1, y1] (0..1, top-left origin). */
+  globeArea: [number, number, number, number];
+  /** Where the city lights start, [x, y] (0..1, top-left origin). */
+  homeAt: [number, number];
+  /** The city lights on the planet below `horizon` twinkle. Animates constantly. */
+  nightLights: number;
+  /** Tap a planet (planetBig, planetMid, planetSmall): the air around it lights up. Tap the one below `horizon`: its cities do. */
+  planetGlow: number;
+  /** Tap the open sky: a small star explodes. Hold: a supernova, its shell spreads through the sky. */
+  supernova: number;
+  /** A planet, [x0, y0, x1, y1] (0..1, top-left origin). */
+  planetBig: [number, number, number, number];
+  /** A second one, the same. */
+  planetMid: [number, number, number, number];
+  /** A third one, the same. */
+  planetSmall: [number, number, number, number];
+  /** Glowing crystals brighten and dim, each in its own time. Animates constantly. */
+  crystalBreath: number;
+  /** Tap: light runs from the finger from crystal to crystal. */
+  crystalPulse: number;
+  /** Hold: the crystals charge; let go: a beam from crystalAt opens an aurora in the sky above `horizon`. */
+  aurora: number;
+  /** Tip of the biggest crystal, [x, y] (0..1, top-left origin). */
+  crystalAt: [number, number];
+  /** A planet's rings go round and glint: spinArea is their inner edge, turned by spinAngle. Animates constantly. */
+  ringFlow: number;
+  /** Tap the planet in globeArea or its rings: light runs round the rings. */
+  ringPulse: number;
+  /** The rings' outer edge, as a multiple of spinArea. */
+  ringSize: number;
+  /** Tap the sky above `horizon`: a meteor. Swipe: some, that way. Hold: a shower. They light up visorAt. */
+  meteors: number;
+  /** What mirrors the meteors, [x, y] (0..1, top-left origin). */
+  visorAt: [number, number];
   /** Where the sky ends for dayNight, from the top (0..1). */
   horizon: number;
   /** Depth of the layer a wiping finger lands on. For steam, 1 = in front of everything. */
@@ -358,6 +410,32 @@ export const DEFAULT_CONFIG: WallpaperConfig = {
   starRain: 0,
   curlAt: [0.45, 0.44],
   crestAt: [0.6, 0.4],
+  accretion: 0,
+  infall: 0,
+  jets: 0,
+  holeArea: [0.35, 0.4, 0.65, 0.57],
+  cockpit: 0,
+  radarArea: [0.4, 0.85, 0.6, 0.96],
+  stormAt: [0.6, 0.6],
+  warp: 0,
+  cityLights: 0,
+  globeArea: [0.2, 0.33, 0.8, 0.67],
+  homeAt: [0.5, 0.45],
+  nightLights: 0,
+  planetGlow: 0,
+  supernova: 0,
+  planetBig: [0.3, 0.45, 0.7, 0.7],
+  planetMid: [0.4, 0.35, 0.6, 0.45],
+  planetSmall: [0.45, 0.3, 0.55, 0.34],
+  crystalBreath: 0,
+  crystalPulse: 0,
+  aurora: 0,
+  crystalAt: [0.5, 0.35],
+  ringFlow: 0,
+  ringPulse: 0,
+  ringSize: 2,
+  meteors: 0,
+  visorAt: [0.5, 0.5],
   horizon: 0.5,
   wipeDepth: 0.65,
   wipeRefreezeSec: 9,
