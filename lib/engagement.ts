@@ -17,8 +17,10 @@ export const BUDGETS = ["₹199 to ₹399", "₹400 to ₹699", "₹700 or more"
 export const OFFER = {
   title: "New Year offer: 50% off",
   start: Date.parse("2026-12-25T00:00:00+05:30"),
-  lastDay: "1 January",
-  end: Date.parse("2027-01-02T00:00:00+05:30"),
+  /** Extended by two weeks: it was to end on 1 January. */
+  lastDay: "15 January",
+  end: Date.parse("2027-01-16T00:00:00+05:30"),
+  notice: "New Year offer extended: 50% off custom wallpapers till 15 January",
   price: "₹99",
   budgets: ["₹99 to ₹199", "₹200 to ₹349", "₹350 or more", "Not sure yet"],
 };

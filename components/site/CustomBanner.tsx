@@ -23,7 +23,7 @@ export default async function CustomBanner({ page = false }: { page?: boolean })
           {offer ? (
             <WhileOffer after={label}>
               <p className="mb-3 w-fit rounded-[3px] bg-rust px-3 py-1.5 text-fluid-base leading-snug font-semibold text-white">
-                {OFFER.title} till {OFFER.lastDay}
+                {OFFER.title}, extended till {OFFER.lastDay}
               </p>
             </WhileOffer>
           ) : (

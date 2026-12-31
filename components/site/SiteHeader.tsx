@@ -26,7 +26,7 @@ export default function SiteHeader({
 }: {
   settings: SiteSettings;
   links: NavLink[];
-  notice: string;
+  notice: React.ReactNode;
   home?: string;
 }) {
   const [open, setOpen] = useState(false);

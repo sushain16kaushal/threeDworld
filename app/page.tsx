@@ -11,10 +11,13 @@ import Poll from "@/components/site/Poll";
 import RememberRef from "@/components/site/RememberRef";
 import SiteFooter from "@/components/site/SiteFooter";
 import SiteHeader, { type NavLink } from "@/components/site/SiteHeader";
+import WhileOffer from "@/components/site/WhileOffer";
+import { OFFER } from "@/lib/engagement";
 import type { WallpaperConfig } from "@/lib/motion";
 import { REVIEWS } from "@/lib/reviews";
 import { landingJsonLd } from "@/lib/seo";
 import { getPublicSiteData } from "@/lib/server/data";
+import { isOfferOn } from "@/lib/server/offer";
 import { getPublicExtras } from "@/lib/server/engagement";
 import { categoryLabel, previewImageUrl, type SiteWallpaper } from "@/lib/site";
 
@@ -69,7 +72,7 @@ const FAQ: { q: string; a: string }[] = [
  * (cached; an admin change refreshes it). Live previews only, no settings.
  */
 export default async function Home() {
-  const [{ wallpapers, settings }, extras] = await Promise.all([getPublicSiteData(), getPublicExtras()]);
+  const [{ wallpapers, settings }, extras, offer] = await Promise.all([getPublicSiteData(), getPublicExtras(), isOfferOn()]);
   const reviews = [...REVIEWS, ...extras.reviews];
   const featured = wallpapers.find((w) => w.featured) ?? wallpapers[0] ?? null;
 
@@ -110,7 +113,21 @@ export default async function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <RememberRef />
-      <SiteHeader settings={settings} links={links} notice={notice} />
+      <SiteHeader
+        settings={settings}
+        links={links}
+        notice={
+          offer ? (
+            <WhileOffer after={notice}>
+              <a href="/custom" className="underline underline-offset-4">
+                {OFFER.notice}
+              </a>
+            </WhileOffer>
+          ) : (
+            notice
+          )
+        }
+      />
       <main className="flex-1">
         <Hero featured={featured} settings={settings} />
 

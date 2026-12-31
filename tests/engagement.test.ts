@@ -93,8 +93,9 @@ describe("New Year offer", () => {
   it.each([
     ["2026-12-24T23:59:59+05:30", false],
     ["2026-12-25T00:00:00+05:30", true],
-    ["2027-01-01T23:59:59+05:30", true],
-    ["2027-01-02T00:00:00+05:30", false],
+    ["2027-01-02T00:00:00+05:30", true],
+    ["2027-01-15T23:59:59+05:30", true],
+    ["2027-01-16T00:00:00+05:30", false],
   ])("%s: %s", (at, on) => expect(offerOn(Date.parse(at))).toBe(on));
   it("is in the WhatsApp message only while it runs", () => {
     expect(requestMessage("id-1", valid, true)).toContain(OFFER.title);

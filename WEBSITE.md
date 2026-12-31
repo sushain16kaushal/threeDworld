@@ -77,8 +77,8 @@ the dashboard shows those too, read-only.
   remembers the last one opened for 30 days (`lib/referral.ts`, localStorage), and a request sent from it shows
   **Referred by**, which can also be set by hand. Paid = status paid, in progress or delivered. Needs
   `supabase/migrations/0008_referrals.sql` (`npm run db:migrate`); until then requests are saved without a referrer.
-- **Offer**: `OFFER` in `lib/engagement.ts` (New Year: 50% off, 25 December 2026 to 1 January 2027, Indian time).
-  It shows on `/custom`, in the home page's custom banner, the form's budgets and the WhatsApp message, and
+- **Offer**: `OFFER` in `lib/engagement.ts` (New Year: 50% off, 25 December 2026 to 15 January 2027, Indian time).
+  It shows in the bar at the top of both pages, on `/custom`, in the home page's custom banner, the form's budgets and the WhatsApp message, and
   goes away by itself after the last day. Requests sent during it are marked in the dashboard.
 - **Feedback**: one becomes a review on the landing page only if its sender allowed it and an admin
   ticks **On website** (the newest 6 show).

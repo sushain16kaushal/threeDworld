@@ -14,7 +14,7 @@ const title = "Custom 3D Wallpapers for Android";
 
 export async function generateMetadata(): Promise<Metadata> {
   const price = (await isOfferOn())
-    ? `${OFFER.title} till ${OFFER.lastDay}, starting at ${OFFER.price}.`
+    ? `${OFFER.title}, extended till ${OFFER.lastDay}, starting at ${OFFER.price}.`
     : `Starting at ${STARTING_PRICE}.`;
   const description = `Tell us your idea and get a 3D depth live wallpaper made only for you. ${price}`;
   return {
@@ -69,6 +69,7 @@ const steps = (offer: boolean) => [
 /** Custom wallpapers: the pitch, how it works and the request form. */
 export default async function CustomPage() {
   const [{ settings }, offer] = await Promise.all([getPublicSiteData(), isOfferOn()]);
+  const notice = FAST_DELIVERY ? "Custom 3D wallpapers, made in 24 hours" : "Custom 3D wallpapers, made only for you";
   return (
     <div id="top" className="theme-paper relative flex flex-1 flex-col overflow-x-clip">
       <RememberRef />
@@ -76,7 +77,7 @@ export default async function CustomPage() {
         settings={settings}
         links={LINKS}
         home="/"
-        notice={FAST_DELIVERY ? "Custom 3D wallpapers, made in 24 hours" : "Custom 3D wallpapers, made only for you"}
+        notice={offer ? <WhileOffer after={notice}>{OFFER.notice}</WhileOffer> : notice}
       />
       <main className="flex-1">
         <CustomBanner page />
