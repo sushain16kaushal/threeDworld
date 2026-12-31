@@ -1,7 +1,7 @@
 # Android handoff package
 
 > **Read this first.** This file comes from the web repo as part of a zip package
-> (commit `0b61727` plus uncommitted changes, 2026-12-31). The web repo is the source of truth; you don't have it, so in this package:
+> (commit `5afbcce` plus uncommitted changes, 2026-12-31). The web repo is the source of truth; you don't have it, so in this package:
 >
 > - Paths below are web repo paths. Here: `public/shaders/parallax.frag` → `assets/shaders/parallax.frag`,
 >   `public/packs/…` → `assets/packs/…`, `lib/…` and `components/…` → `reference/lib/…`, `reference/components/…`.

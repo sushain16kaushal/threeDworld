@@ -3231,7 +3231,9 @@ void main() {
       shift += rippleShift(uv, depth) * rippleMask * uRipple;
     }
     if (uDrift > 0.0) {
-      shift += driftShift(uv) * (1.0 - smoothstep(0.06, 0.16, depth)) * uDrift;
+      vec2 flow = driftShift(uv) * (1.0 - smoothstep(0.06, 0.16, depth)) * uDrift;
+      // Not where that would read a near object: its rim would smear into the sky.
+      shift += flow * (1.0 - smoothstep(0.06, 0.16, texture2D(uDepth, uv + flow).r));
     }
     if (uWind > 0.0) {
       shift += windShift(uv) * uWind;
